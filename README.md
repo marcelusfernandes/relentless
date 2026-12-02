@@ -167,7 +167,7 @@ The marketplace catalogs do not follow a tag. Each plugin entry points at this r
 
 An add or update with no ref follows the repository's default branch. For this repo that branch is `main`, so installs and updates get whatever is on `main`, not the `v2.0.0` tag. Claude Code documents this: `owner/repo` with no `#ref` clones the default branch, and `claude plugin marketplace update` refreshes that ref (the default branch, when you did not pin one). Codex documents `marketplaces.<name>.ref` as optional; with it unset, the marketplace is not pinned to a tag.
 
-These pin mechanisms come from each harness's own documentation (Claude Code marketplace docs; Codex config reference) and were not tested against this repo.
+These pin mechanisms come from each harness's own documentation (Claude Code marketplace docs; `codex plugin marketplace add --help` on codex-cli 0.165.0, and the Codex config reference for the `ref` key) and were not tested against this repo.
 
 **Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
 
@@ -177,7 +177,13 @@ claude plugin marketplace add marcelusfernandes/relentless#v2.0.0
 
 `owner/repo@ref` is the same pin. `claude plugin marketplace update` then refreshes that ref (the latest commit of the branch or tag), not `main`. Pinning with a full 40-character commit SHA needs Claude Code v2.1.324 or later. Because the plugin source inside the catalog is `./`, the pin is the marketplace checkout. There is no second pin on the plugin entry.
 
-**Codex CLI (0.165).** The verified pin is `marketplaces.<name>.ref` in Codex config: an optional git branch, tag, or commit. It may live in the user file `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project). A pin you choose looks like this:
+**Codex CLI (0.165).** Pin on add. `codex plugin marketplace add --help` on codex-cli 0.165.0 describes `<SOURCE>` as a local path, `owner/repo[@ref]`, an HTTPS Git URL, or an SSH Git URL, and `--ref <REF>` as the Git ref to fetch:
+
+```bash
+codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0
+```
+
+`marcelusfernandes/relentless@v2.0.0` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
 
 ```toml
 [marketplaces.relentless]
@@ -186,7 +192,7 @@ source = "https://github.com/marcelusfernandes/relentless"
 ref = "v2.0.0"
 ```
 
-That is not the pin v1.4.11 wrote for you. That release appended a block to the consumer project's `.codex/config.toml`, marked `# Relentless Codex pin`, with `ref = "v1.4.11"` and a `[plugins."relentless@relentless"]` table. Codex reinstalls that ref into the shared plugin cache, so `bootstrap --upgrade` (harness `codex` or `both`) removes the marker comment, the companion comment, and those two tables. A pin you write yourself, without the `# Relentless Codex pin` comment, is left in place. `--upgrade` only edits `.codex/config.toml` in the consumer workdir, so a pin in `~/.codex/config.toml` is not removed. A `codex plugin marketplace add --ref` flag is not documented for 0.165.x here; use the `ref` key above.
+That is not the pin v1.4.11 wrote for you. That release appended a block to the consumer project's `.codex/config.toml`, marked `# Relentless Codex pin`, with `ref = "v1.4.11"` and a `[plugins."relentless@relentless"]` table. Codex reinstalls that ref into the shared plugin cache, so `bootstrap --upgrade` (harness `codex` or `both`) removes the marker comment, the companion comment, and those two tables. A pin you write yourself, without the `# Relentless Codex pin` comment, is left in place. `--upgrade` only edits `.codex/config.toml` in the consumer workdir, so a pin in `~/.codex/config.toml` is not removed. A pin you set with `--ref` or `@ref` does not use that comment, so `--upgrade` leaves it alone.
 
 ### 6. Troubleshooting
 
