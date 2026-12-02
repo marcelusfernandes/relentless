@@ -478,6 +478,62 @@ for layer_name in merge review qa worktrees decisions templates ci githooks docs
   fi
 done
 
+# 0 when ${CODEX_HOME:-$HOME/.codex}/config.toml has
+# [projects."<path>"] trust_level = "trusted" (single quotes accepted).
+# Read-only. A missing file or any other value is not trusted.
+codex_config_trusts_project() {
+  local path="$1" cfg line trimmed in_table=0 header_dq header_sq
+  cfg="${CODEX_HOME:-$HOME/.codex}/config.toml"
+  [[ -n "$path" && -f "$cfg" && -r "$cfg" ]] || return 1
+  header_dq="[projects.\"$(printf '%s' "$path" | sed 's/\\/\\\\/g; s/"/\\"/g')\"]"
+  header_sq=""
+  case "$path" in
+    *"'"*) ;;
+    *) header_sq="[projects.'${path}']" ;;
+  esac
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
+    if [[ "$trimmed" == "$header_dq" || ( -n "$header_sq" && "$trimmed" == "$header_sq" ) ]]; then
+      in_table=1
+      continue
+    fi
+    if [[ "$trimmed" == \[* ]]; then
+      in_table=0
+      continue
+    fi
+    if [[ "$in_table" -eq 1 ]]; then
+      if [[ "$trimmed" =~ ^trust_level[[:space:]]*=[[:space:]]*\"trusted\"[[:space:]]*(#.*)?$ ]] \
+        || [[ "$trimmed" =~ ^trust_level[[:space:]]*=[[:space:]]*\'trusted\'[[:space:]]*(#.*)?$ ]]; then
+        return 0
+      fi
+    fi
+  done <"$cfg"
+  return 1
+}
+
+# One line when the Codex project hooks are seeded. Trust and the one-time
+# /hooks approval are both required; exec skips the approval with
+# --dangerously-bypass-hook-trust. Does not edit the Codex config.
+warn_codex_project_hooks() {
+  local logical="" physical="" trusted=0 cfg msg
+  cfg="${CODEX_HOME:-$HOME/.codex}/config.toml"
+  msg="codex hooks: Codex runs these project hooks only for a trusted project, and each hook must be approved once via /hooks in the TUI (codex exec uses --dangerously-bypass-hook-trust). Otherwise the M9 guard does not run."
+  if [[ -n "$WORKDIR" && -d "$WORKDIR" ]]; then
+    logical="$(cd "$WORKDIR" && pwd)"
+    physical="$(cd "$WORKDIR" && pwd -P)"
+    if codex_config_trusts_project "$logical" \
+      || { [[ "$physical" != "$logical" ]] && codex_config_trusts_project "$physical"; }; then
+      trusted=1
+    fi
+    if [[ "$trusted" -eq 0 ]]; then
+      msg="${msg} This path is not marked trusted in ${cfg}."
+    fi
+  fi
+  echo "$msg"
+}
+
 if [[ "$HARNESS" == "codex" || "$HARNESS" == "both" ]]; then
   refresh_codex_agent orchestrator
   refresh_codex_agent implementer
@@ -571,6 +627,31 @@ if [[ "$HARNESS" == "codex" || "$HARNESS" == "both" ]]; then
     echo "retire: .codex/config.toml legacy marketplace pin"
   }
   retire_legacy_codex_pin
+
+  # codex-cli 0.165 does not run plugin-bundled hooks (hooks/hooks.json via the
+  # plugin manifest). A trusted project's .codex/hooks.json does run, so seed one
+  # that calls the plugin's guard scripts through a small shim. Both files carry
+  # relentless:owned and are refreshed like the agent TOMLs.
+  seed_or_refresh_owned() {
+    local src="$1" rel="$2"
+    if [[ -n "$WORKDIR" && -e "${WORKDIR}/${rel}" ]]; then
+      refresh_owned "$src" "$rel"
+    else
+      seed_copy "$src" "$rel"
+    fi
+  }
+  # The guards key on the worktree marker and the review flow, so they are
+  # seeded only when layers.worktrees or layers.review is on. A marked copy
+  # that is already there is refreshed either way.
+  if layer_on worktrees || layer_on review; then
+    seed_or_refresh_owned "${SCRIPT_DIR}/../templates/codex/hooks.json" ".codex/hooks.json"
+    seed_or_refresh_owned "${SCRIPT_DIR}/../templates/codex/codex-hook.sh" ".relentless/codex-hook.sh"
+    warn_codex_project_hooks
+  else
+    [[ -n "$WORKDIR" && -e "${WORKDIR}/.codex/hooks.json" ]] && refresh_owned "${SCRIPT_DIR}/../templates/codex/hooks.json" ".codex/hooks.json"
+    [[ -n "$WORKDIR" && -e "${WORKDIR}/.relentless/codex-hook.sh" ]] && refresh_owned "${SCRIPT_DIR}/../templates/codex/codex-hook.sh" ".relentless/codex-hook.sh"
+    echo "seed skip (layers.worktrees and layers.review are not true): .codex/hooks.json"
+  fi
 else
   echo "seed skip (--harness claude): .codex/agents/*.toml"
 fi
