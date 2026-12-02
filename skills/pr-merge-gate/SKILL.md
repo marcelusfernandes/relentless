@@ -5,9 +5,11 @@ description: Final orchestrator step after isolated review — resolve merge:aut
 
 # PR merge gate (orchestrator FINAL step)
 
+This skill applies when `layers.review` and `layers.merge` are on. With `layers.merge` off, stop at `state:review` and a human merges. `merge:auto` has no effect while the merge layer is off.
+
 After the **isolated** reviewer returns and you run `apply-review-verdict.sh`:
 
-## Sequence (mandatory — no human resume)
+## Sequence when those layers are on
 1. Implementer stops at `state:review` — **never** self-reviews or applies `review:approved`.
 2. **Orchestrator** builds bundle and spawns isolated reviewer (prefer `run-isolated-review.sh --also-merge`).
 3. `core/scripts/apply-review-verdict.sh --repo … --issue … --pr … --verdict approved|changes_requested`

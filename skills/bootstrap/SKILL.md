@@ -20,7 +20,8 @@ core/scripts/bootstrap.sh --repo OWNER/NAME --workdir PATH \
 - Fills `checks.test` on an existing config only when that field is absent or empty.
 - Upserts `<!-- relentless:start -->` blocks in AGENTS.md / CLAUDE.md from the enabled layers. With every layer off, the wave ends at `state:review`.
 - Creates missing core labels only (`state:*`, `human:pending`, `human:decided`, `epic`). Never edits an existing label.
-- Refreshes `.codex/agents/*.toml` and `.relentless/layers/<layer>.md` only when the file still has the `relentless:owned` marker. A file without the marker is never touched.
+- Refreshes `.codex/agents/*.toml` and `.relentless/layers/<layer>.md` only when the file still has the `relentless:owned` marker. A file without the marker is never touched. That refresh is how new orchestrator rules reach consumers.
+- With harness `codex` or `both`, seeds `.codex/hooks.json` only when `layers.worktrees` or `layers.review` is on. Codex (0.165) does not run plugin-bundled hooks. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
 - A config with no `layers` key keeps the 1.4.11 layers on, including githooks. Inside `layers`, a switch runs only when it is true. A fresh bootstrap leaves every layer off.
 - Never vendors plugin agents/skills.
 - Does **not** enable GitHub branch protection unless `--branch-protection` is passed.
