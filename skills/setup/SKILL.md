@@ -41,7 +41,7 @@ claude plugin marketplace add marcelusfernandes/relentless
 claude plugin install relentless@relentless --scope project -y
 ```
 
-An unpinned Claude marketplace add follows this repo's default branch (`main`), not a tag. Pin with `marcelusfernandes/relentless#<ref>` (`owner/repo@ref` is the same). A full 40-character commit SHA needs Claude Code v2.1.324 or later. `marketplace update` refreshes the ref you added, not `main`.
+An unpinned Claude marketplace add follows this repo's default branch (`main`), not a tag. Pin with `marcelusfernandes/relentless#<ref>` (`owner/repo@ref` is the same). A full 40-character commit SHA needs Claude Code v2.1.324 or later. `marketplace update` refreshes the ref you added, not `main`. The Claude Code `#ref` pin comes from Claude Code's marketplace docs and was not tested against this repo.
 
 **Codex 0.165.x (user-level only):**
 ```bash
@@ -51,7 +51,7 @@ codex plugin add relentless@relentless
 
 Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and, when `layers.worktrees` or `layers.review` is on, seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
 
-An unpinned Codex marketplace add follows this repo's default branch (`main`), not a tag. Pin with `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` or `marcelusfernandes/relentless@v2.0.0` (`codex plugin marketplace add --help` on codex-cli 0.165.0 lists both). The config equivalent is `marketplaces.<name>.ref` in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml`. v1.4.11 wrote a project `.codex/config.toml` block marked `# Relentless Codex pin` with `ref = "v1.4.11"`. `bootstrap --upgrade` removes that marker and the two relentless tables, because Codex would keep reinstalling that ref. A pin you write without that comment, including one set with `--ref` or `@ref`, is left in place. Details are in the README section "Marketplace and versions".
+An unpinned Codex marketplace add follows this repo's default branch (`main`), not a tag. Pin with `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` or `marcelusfernandes/relentless@v2.0.0` (`codex plugin marketplace add --help` on codex-cli 0.165.0 lists both). The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_HOME`, `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` wrote `ref = "v2.0.0"` under `[marketplaces.relentless]` and fetched commit `dd05dc2` (version 2.0.0). The config equivalent is `marketplaces.<name>.ref` in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml`. v1.4.11 wrote a project `.codex/config.toml` block marked `# Relentless Codex pin` with `ref = "v1.4.11"`. `bootstrap --upgrade` removes that marker and the two relentless tables, because Codex would keep reinstalling that ref. A pin you write without that comment, including one set with `--ref` or `@ref`, is left in place. Details are in the README section "Marketplace and versions".
 
 ## Steps
 

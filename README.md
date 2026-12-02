@@ -167,7 +167,7 @@ The marketplace catalogs do not follow a tag. Each plugin entry points at this r
 
 An add or update with no ref follows the repository's default branch. For this repo that branch is `main`, so installs and updates get whatever is on `main`, not the `v2.0.0` tag. Claude Code documents this: `owner/repo` with no `#ref` clones the default branch, and `claude plugin marketplace update` refreshes that ref (the default branch, when you did not pin one). Codex documents `marketplaces.<name>.ref` as optional; with it unset, the marketplace is not pinned to a tag.
 
-These pin mechanisms come from each harness's own documentation (Claude Code marketplace docs; `codex plugin marketplace add --help` on codex-cli 0.165.0, and the Codex config reference for the `ref` key) and were not tested against this repo.
+The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_HOME`, `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` wrote `ref = "v2.0.0"` under `[marketplaces.relentless]` and fetched commit `dd05dc2` (version 2.0.0). The Claude Code `#ref` pin comes from Claude Code's marketplace docs and was not tested against this repo.
 
 **Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
 
