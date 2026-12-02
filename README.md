@@ -1,6 +1,6 @@
 # Relentless
 
-Reusable **agent workflow plugin** for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex CLI](https://github.com/openai/codex) (verified against **codex-cli 0.165.x**): GitHub issues & milestones as product outcomes, human decision gates, configurable merge policy, isolated reviewer, **agent auto-merge**.
+Reusable **agent workflow plugin** for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex CLI](https://github.com/openai/codex) (verified against **codex-cli 0.165.x**): GitHub issues and milestones as product outcomes, human decision gates, and a configurable merge policy. Isolated review and agent auto-merge run only when those layers are on. A fresh bootstrap leaves every layer off, so the wave stops at `state:review` and a human merges.
 
 Do **not** copy plugin `agents/` or `skills/` into consumer repos — install the plugin, then **set up the repo**.
 
@@ -22,7 +22,7 @@ Install and confirm on your PATH:
 
 ```bash
 gh auth login
-gh auth refresh -s workflow   # needed so setup can seed .github/workflows
+gh auth refresh -s workflow   # needed when the ci layer seeds .github/workflows
 ```
 
 The GitHub login stays in `gh` (agents reuse that account). Confirm the workflow scope:
@@ -46,7 +46,7 @@ Find the install path and export it:
 ```bash
 claude plugin list --json   # → installPath for relentless
 export RELENTLESS_ROOT="<installPath>"
-# example: ~/.claude/plugins/cache/relentless/relentless/1.4.9
+# example: ~/.claude/plugins/cache/relentless/relentless/<version>
 ```
 
 **Codex CLI** (user-level only — no project-scope flag on 0.165.x; each collaborator installs):
@@ -60,8 +60,10 @@ Cache path is **per version**. Pick the version directory and export it:
 
 ```bash
 ls ~/.codex/plugins/cache/relentless/relentless/
-export RELENTLESS_ROOT=~/.codex/plugins/cache/relentless/relentless/1.4.9   # use the version you installed
+export RELENTLESS_ROOT=~/.codex/plugins/cache/relentless/relentless/<version>   # use the version you installed
 ```
+
+Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and, when `layers.worktrees` or `layers.review` is on, seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
 
 Keep `RELENTLESS_ROOT` in your shell profile if you run scripts outside the agent.
 
@@ -78,7 +80,7 @@ Setup asks:
 2. **merge.default** — `auto` or `human` (recommends `human` if no test command)
 3. **decider name** (and GitHub login if not `gh api user`)
 4. **harness** — `claude` | `codex` | `both`
-5. **Branch protection on main?** — **off** unless you explicitly say yes. On Codex without a sandbox, local git hooks are advisory (`git push --no-verify` or `git -c core.hooksPath=/dev/null ...`); branch protection is the only hard lock on `main` there.
+5. **Branch protection on main?** — **off** unless you explicitly say yes. Git hooks are the `githooks` layer and stay off on a fresh bootstrap. When that layer is on, on Codex without a sandbox those hooks are advisory (`git push --no-verify` or `git -c core.hooksPath=/dev/null ...`); branch protection is the only hard lock on `main` there.
 6. Optional first product outcome → milestone + epic after apply
 
 Setup dry-runs, then applies, commits seeds on **`chore/relentless-setup`**, and opens a PR. **Merge that PR** before relying on labels, CI, and config.
@@ -96,30 +98,36 @@ gh auth refresh -s workflow
 # Add --branch-protection only after an explicit yes.
 ```
 
-What bootstrap seeds (CI, labels, hooks, issue forms, …): see [Prepare a consumer repo](#prepare-a-consumer-repo-required).
+What bootstrap seeds: see [Prepare a consumer repo](#prepare-a-consumer-repo-required). On a fresh bootstrap the ci, githooks, and templates layers are off, so those files are not seeded until you turn the layer on.
 
 ### Upgrade an existing consumer (1.4.9+)
 
-Plain `--apply` still uses `seed_copy` (skips files that already exist). To refresh Relentless-owned files after a plugin bump without wiping your customizations:
+Plain `--apply` skips a file that already exists, except one that still carries the `relentless:owned` marker: that file is refreshed. `--upgrade` does the same refresh, and it also removes a legacy Codex marketplace pin (see [Marketplace and versions](#marketplace-and-versions)).
 
 ```bash
 "$RELENTLESS_ROOT"/core/scripts/bootstrap.sh --repo OWNER/NAME --workdir . \
   --harness both --upgrade --apply
 ```
 
-`--upgrade` does not rewrite an existing config, label, template, workflow, or `.codex` file. It still adds a missing config, the docs block, and missing core labels.
+`--upgrade` does not rewrite an existing config, label, template, or workflow. A `.codex` brief (`.codex/agents/*.toml`) that still carries the `relentless:owned` marker is refreshed. That is how new orchestrator rules reach consumers. A brief without the marker is left as the repo wrote it. It still adds a missing config, the docs block, and missing core labels.
 
 ### 4. First product request
 
 In the consumer repo (with the setup PR merged), tell the agent the **product outcome** you want — e.g. “Ship a CLI that does X; exit when Y.”
 
-What happens next (orchestrator-owned loop):
+What happens next:
 
-1. Milestone + understanding epic, then sub-issues
-2. Implementer worktrees + PRs
-3. QA → `state:review` → **isolated** reviewer → verdict → `merge-if-ready`
+1. Milestone + understanding epic, then sub-issues.
+2. An implementer branch and a PR. A separate worktree is used only when `layers.worktrees` is on.
+3. The wave stops at `state:review`. A human merges, and the issue moves to `state:done` once the PR is merged. A fresh bootstrap leaves every layer off, so this is the whole loop. A new config's `merge.default` is `human` unless you set `auto`, and `merge:auto` still does nothing while `layers.merge` is off.
 
-You only step in for **human gates**:
+Optional layers run only when that switch is true. Each layer's text is `agents/layers/<layer>.md` (copied to `.relentless/layers/` while the layer is on):
+
+- `layers.qa` — QA before review
+- `layers.review` — isolated reviewer, then a verdict
+- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green head SHA the agent may merge. With `merge:human` it posts ready-to-merge and waits.
+
+You step in for **human gates**. The orchestrator posts the question on the issue (`human:pending` and `state:blocked`) and moves on. It does not end the turn with that question only in chat.
 
 - **Claude:** the human can type the option in the session (UserPromptSubmit hook records it).
 - **Codex:** the human answers on the issue, outside the agent session.
@@ -145,10 +153,43 @@ codex plugin add relentless@relentless
 ls ~/.codex/plugins/cache/relentless/relentless/   # point RELENTLESS_ROOT at the new version
 ```
 
+### Marketplace and versions
+
+The marketplace catalogs do not follow a tag. Each plugin entry points at this repo with a relative source and no git ref:
+
+| Catalog | Source in the manifest |
+|---------|------------------------|
+| `.agents/plugins/marketplace.json` (Codex) | `{ "source": "local", "path": "./" }` |
+| `.claude-plugin/marketplace.json` (Claude Code) | `"./"` |
+| `marketplace/marketplace.json` | `"./"` |
+
+`.codex-plugin/plugin.json` is the plugin manifest (version, skills, hooks, agents). It has no marketplace ref. The `version` field in these files is the label on that commit. It does not select a tag.
+
+An add or update with no ref follows the repository's default branch. For this repo that branch is `main`, so installs and updates get whatever is on `main`, not the `v2.0.0` tag. Claude Code documents this: `owner/repo` with no `#ref` clones the default branch, and `claude plugin marketplace update` refreshes that ref (the default branch, when you did not pin one). Codex documents `marketplaces.<name>.ref` as optional; with it unset, the marketplace is not pinned to a tag.
+
+**Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
+
+```bash
+claude plugin marketplace add marcelusfernandes/relentless#v2.0.0
+```
+
+`owner/repo@ref` is the same pin. `claude plugin marketplace update` then refreshes that ref (the latest commit of the branch or tag), not `main`. Pinning with a full 40-character commit SHA needs Claude Code v2.1.324 or later. Because the plugin source inside the catalog is `./`, the pin is the marketplace checkout. There is no second pin on the plugin entry.
+
+**Codex CLI (0.165).** The verified pin is `marketplaces.<name>.ref` in Codex config: an optional git branch, tag, or commit. It may live in the user file `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project). A pin you choose looks like this:
+
+```toml
+[marketplaces.relentless]
+source_type = "git"
+source = "https://github.com/marcelusfernandes/relentless"
+ref = "v2.0.0"
+```
+
+That is not the pin v1.4.11 wrote for you. That release appended a block to the consumer project's `.codex/config.toml`, marked `# Relentless Codex pin`, with `ref = "v1.4.11"` and a `[plugins."relentless@relentless"]` table. Codex reinstalls that ref into the shared plugin cache, so `bootstrap --upgrade` (harness `codex` or `both`) removes the marker comment, the companion comment, and those two tables. A pin you write yourself, without the `# Relentless Codex pin` comment, is left in place. `--upgrade` only edits `.codex/config.toml` in the consumer workdir, so a pin in `~/.codex/config.toml` is not removed. A `codex plugin marketplace add --ref` flag is not documented for 0.165.x here; use the `ref` key above.
+
 ### 6. Troubleshooting
 
 - **The agent will not record a human answer** — expected. The human answers on the issue (Codex has no TTY).
-- **CI fails with “unknown stack” / no test** — configure real checks in `.relentless/config.json` / `relentless-ci.yml` (bootstrap FAIL-closes until then).
+- **CI fails with “unknown stack” / no test** — when `layers.ci` is on and no test command is detected, bootstrap writes a fail-closed `relentless-ci.yml`. Configure real checks in `.relentless/config.json`.
 - **Stale Codex scripts** — cache is per version; `ls ~/.codex/plugins/cache/relentless/relentless/` and update `RELENTLESS_ROOT`.
 - **Missing `workflow` scope** — `gh auth refresh -s workflow`, then `bootstrap.sh --check-scopes`.
 - **Headless Claude stops mid-wave** — set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` (see harness profiles).
@@ -166,8 +207,8 @@ Installing the plugin alone is not enough. Prefer **Getting started → Set up**
 | **Config** | Writes `.relentless/config.json` when it is missing: `base`, the merge methods the repo allows, `checks.test` from the repo's own workflow, and `layers.*` all false. An existing config is kept. `checks.test` is filled from the repo workflow only when that field is absent or empty. |
 | **AGENTS.md / CLAUDE.md** | Upserts a `<!-- relentless:start -->` … `<!-- relentless:end -->` block. The wave ends at `state:review`. Each enabled layer adds one line. The checks table shows the config's commands. |
 | **Labels** | Creates missing core labels only (`state:*`, `human:pending`, `human:decided`, `epic`). Never edits an existing label. |
-| **Layers** | A fresh bootstrap leaves every layer off. A config with no `layers` key keeps the 1.4.11 layers on, including githooks. Inside `layers`, a switch runs only when it is true. Enabled layer files are copied to `.relentless/layers/`. A file that still has the `relentless:owned` marker is refreshed; a file without it is left as the repo wrote it. `merge:auto` has no effect while `layers.merge` is off: `merge-if-ready` exits with `merge layer is off; merge:auto has no effect` and does not merge. |
-| **Branch protection** | **Off** unless you pass `--branch-protection` after an explicit yes in setup. Fail-soft if the token cannot admin the repo. On Codex without a sandbox the git hooks are advisory (`git push --no-verify` or `git -c core.hooksPath=/dev/null ...`); branch protection is the only hard lock on `main` there. |
+| **Layers** | A fresh bootstrap leaves every layer off. A config with no `layers` key keeps the 1.4.11 layers on, including githooks. Inside `layers`, a switch runs only when it is true. Enabled layer files are copied from `agents/layers/<layer>.md` to `.relentless/layers/`. A file that still has the `relentless:owned` marker is refreshed; a file without it is left as the repo wrote it. `merge:auto` has no effect while `layers.merge` is off: `merge-if-ready` exits with `merge layer is off; merge:auto has no effect` and does not merge. |
+| **Branch protection** | **Off** unless you pass `--branch-protection` after an explicit yes in setup. Fail-soft if the token cannot admin the repo. When the githooks layer is on, on Codex without a sandbox those git hooks are advisory (`git push --no-verify` or `git -c core.hooksPath=/dev/null ...`); branch protection is the only hard lock on `main` there. |
 | **Actions minutes** | Private and organization repositories have GitHub Actions minute limits. When the quota or spending limit is exhausted, `merge-if-ready` runs the configured checks locally on the PR head and notes the result on the PR. With `merge:auto`, if those checks pass and the head SHA is stable, it may merge without a human. `merge:human` still waits for a person. A self-hosted runner is how to keep real Actions CI. With no test command, the issue stops at `human:pending` and nothing is merged. |
 
 Setup then commits seeds on `chore/relentless-setup` and opens a PR (empty repos may seed `main` first). **Merge that PR.**
@@ -179,6 +220,7 @@ Agents use the same GitHub account as the decider, so they must not record decis
 - New ADRs stay **proposed**. Agents never add `human:pending` or `human:decided` for the human, and they never record the human's answer.
 - **Claude:** the human's typed answer can be recorded by the UserPromptSubmit hook.
 - **Codex:** commands have no TTY, even in the interactive TUI. The human answers on the issue, outside the agent session.
+- If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat.
 - If an issue is `human:pending`, the orchestrator has already posted the options. Move on to another ready issue. Do not retry.
 
 ### Hook tests
@@ -190,7 +232,7 @@ bash tests/hooks/test-githooks.sh
 python3 tests/agents/test-codex-agent-briefs.py
 ```
 
-CI runs the same scripts (`.github/workflows/ci.yml`). Codex (0.165) does not run plugin-bundled hooks. Setup seeds `.codex/hooks.json`, which runs the same Bash guards in a trusted project, and `.codex/agents/*.toml` `developer_instructions` carry each `agents/*.md` brief. The Python check fails if a TOML drops a normative rule from its brief.
+CI runs the same scripts (`.github/workflows/ci.yml`). Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and seeds `.codex/hooks.json` only when `layers.worktrees` or `layers.review` is on. Before the first run, trust the repo folder, and when hooks were seeded approve each hook once via `/hooks` (see [Install the plugin](#2-install-the-plugin)). The Python check fails if a TOML drops a normative rule from its brief.
 
 ## After setup
 
@@ -217,6 +259,7 @@ Harness profiles: **`docs/harness-profiles.md`**. Plan / backlog: **`docs/PLAN.m
 .codex-plugin/ + plugin.json       Codex / Agent Plugins manifests
 .codex/agents/                     Codex agent stubs (plugin; optional consumer seed)
 agents/ skills/ commands/ hooks/   Runtime surfaces (plugin only — do not vendor)
+agents/layers/                     Layer text, copied when that layer is on
 core/                              labels, templates, scripts, schemas
 AGENTS.md                          Doctrine (Claude + Codex)
 docs/                              harness profiles, deferred, PLAN
@@ -228,5 +271,5 @@ MIT
 
 ## Decision records & worktrees
 
-- Durable choices live in `docs/decisions/` (ADR = human gate via `/decide`; notes = no gate). Agents read them before plan/implement.
-- Each implementer works in its own git worktree (`skills/worktree-segura`, `worktree-create.sh`) on `<type>/<n>-<slug>` from the repo base branch (`base` in `.relentless/config.json`).
+- When `layers.decisions` is on, durable choices live in `docs/decisions/` (ADR = human gate via `/decide`; notes = no gate). Agents read them before plan/implement. A fresh bootstrap leaves that layer off.
+- When `layers.worktrees` is on, each implementer works in its own git worktree (`skills/worktree-segura`, `worktree-create.sh`) on `<type>/<n>-<slug>` from the repo base branch (`base` in `.relentless/config.json`). A fresh bootstrap leaves that layer off.

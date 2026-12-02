@@ -5,6 +5,8 @@ argument-hint: "<pr-number> [issue-number]"
 
 # /merge
 
+Run this when `layers.merge` is on (it also needs `layers.review`). With the merge layer off, a human merges, and `merge:auto` has no effect.
+
 Final orchestrator step. Do **not** run from the implementer session.
 
 ```bash

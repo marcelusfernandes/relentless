@@ -50,7 +50,7 @@ Every workflow comment:
 - Human / relayed decision: leading `☺️` + `<!-- relentless:author=human decider="<decider.name>" -->`
 
 ## Human decisions
-When moving an issue to `human:pending`, the orchestrator comments with the question, the options, and a recommendation (`core/templates/decision-request.md`, skill `human-gate`), then moves on. Workers report what needs deciding. They never add `human:pending` or `human:decided`.
+When moving an issue to `human:pending`, the orchestrator comments with the question, the options, and a recommendation (`core/templates/decision-request.md`, skill `human-gate`), then moves on. If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, that ask is a GitHub decision (`human:pending` plus `state:blocked`), not a question left only in chat. Workers report what needs deciding. They never add `human:pending` or `human:decided`.
 
 The human answers on the issue and the label becomes `human:decided`. Agents do not record that answer. ADRs are created **proposed**. Outside the orchestrator's list of human waits, do not pause for a human.
 
@@ -64,6 +64,8 @@ in-progress → (QA) → state:review → [STOP implementer]
        changes_requested → state:in-progress (resume implementer)
 ```
 
+A fresh bootstrap leaves every layer off. The wave then stops at `state:review` and a human merges. QA, the isolated reviewer, and `merge-if-ready` in the diagram run only when `layers.qa`, `layers.review`, and `layers.merge` are on. Each layer's text is `agents/layers/<layer>.md`, copied to `.relentless/layers/` while that layer is on. `merge:auto` has no effect while `layers.merge` is off. `layers.merge` works only with `layers.review` also on.
+
 ### Implementer stop rule (mandatory)
 The implementer **stops at `state:review`**. It must **not**:
 - claim to have run review in the same session
@@ -73,7 +75,7 @@ The implementer **stops at `state:review`**. It must **not**:
 Hooks soft-block these when `RELENTLESS_ROLE=implementer` or the same bash mixes push + review:approved.
 
 ### Isolated REVIEWER (orchestrator spawns — no human resume)
-After `state:review`, the **orchestrator itself** spawns the isolated reviewer, applies the verdict, and continues to merge. **Do not** stop for a human/driver to wire the handoff.
+When `layers.review` is on, after `state:review` the **orchestrator itself** spawns the isolated reviewer and applies the verdict. When `layers.merge` is also on, it continues to merge. **Do not** stop for a human/driver to wire that handoff. With both layers off, stop at `state:review` and a human merges.
 
 Prefer the helper (bundle via file/stdin, never argv):
 
@@ -97,7 +99,7 @@ Or manually:
 Reviewer is **read-only**. Only AC + PR diff + QA — no implementer chat.
 
 ### FINAL step — merge-if-ready
-After `approved`, orchestrator **must** run (do not stall at approved-but-unmerged):
+When `layers.merge` is on (it requires `layers.review`), after `approved` the orchestrator **must** run `merge-if-ready` (do not stall at approved-but-unmerged). With the merge layer off, a human merges.
 
 ```bash
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
@@ -109,6 +111,7 @@ core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
 CI wait: `wait-ci.sh` polls in the foreground (exit 0 green, 1 failed, 3 pending — re-run it on the next step, 4 `CI unavailable (quota)` — do not retry CI). Do not background it or use `gh run watch`. On exit 4, `merge-if-ready` runs the configured checks locally; the agent does not.
 
 ## Merge policy
+- While `layers.merge` is off, including a fresh bootstrap, a human merges. `merge:auto` and `merge.default` `auto` do not merge.
 - Default: `.relentless/config.json` → `merge.default` (`auto` | `human`)
 - Overrides: issue labels when `allow_issue_override` is true
 - Branch rulesets: **opt-in**, **fail-soft** at bootstrap
@@ -144,7 +147,7 @@ Bootstrap adds a missing `.relentless/config.json` (repo `base`, allowed merge m
 
 ## Plugin install (do not copy agents/skills)
 - **Claude (prefer project scope):** `claude plugin install relentless@relentless --scope project -y` after `marketplace add` — writes `.claude/settings.json` `enabledPlugins` so collaborators are prompted.
-- **Codex 0.165.x:** no project-scope flag on `codex plugin add` (user-level `~/.codex/config.toml` only). Each collaborator runs `codex plugin marketplace add` + `codex plugin add`.
+- **Codex 0.165.x:** no project-scope flag on `codex plugin add` (user-level `~/.codex/config.toml` only). Each collaborator runs `codex plugin marketplace add` + `codex plugin add`. Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and, when `layers.worktrees` or `layers.review` is on, seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
 
 ## Headless / CLI notes
 - Claude: `claude -p` buffers stdout when redirected — use `--output-format stream-json` **with `--verbose`** (required on 2.1.x+). Pass large prompts via **stdin**, not argv.
@@ -152,7 +155,7 @@ Bootstrap adds a missing `.relentless/config.json` (repo `base`, allowed merge m
 - See `docs/harness-profiles.md` and `docs/deferred-v1.1.md`.
 
 ## Decision records (PR4 — first-class)
-- **Read `docs/decisions/` before planning or implementing.**
+- When `layers.decisions` is on, read `docs/decisions/` before planning or implementing. A fresh bootstrap leaves that layer off.
 - **ADR** (`docs/decisions/adr/NNNN-<slug>.md`): architecture / public contract / durable product rule. **Human gate required.** Silence ≠ approval.
 - **Note** (`docs/decisions/notes/YYYY-MM-DD-<slug>.md`): measured intentional behavior; no human gate.
 - Flow: proposed ADR → the orchestrator asks on the issue → the human answers and the label becomes `human:decided` → Status **accepted**. Agents never write that acceptance.
@@ -160,10 +163,11 @@ Bootstrap adds a missing `.relentless/config.json` (repo `base`, allowed merge m
 - Reviewer: PRs touching a decided area **must** reference the ADR path.
 
 ## Worktree per writer (PR9)
+This section applies when `layers.worktrees` is on. A fresh bootstrap leaves that layer off.
 - Skill `worktree-segura`; scripts `worktree-create.sh` / `worktree-cleanup.sh`.
 - Branch `<type>/<n>-<slug>` from the repo base branch (`base` in `.relentless/config.json`) only. Remote push = lock.
 - Hooks: `pretool-protect-worktree-write` when `layers.worktrees` is on (Claude). There is no Stop hook and no `pretool-protect-main`. The implementer brief requires passing tests and a commit before report back. Codex honors the same rules in agent briefs (no Stop hooks).
-- Consumer git hooks (`.relentless/githooks`, via `core.hooksPath` or chained onto husky) refuse commits and pushes to main/master and force-pushes. On Codex without a sandbox those hooks are advisory, since an agent can bypass them with `git push --no-verify` or `git -c core.hooksPath=/dev/null ...`, so branch protection is the only hard lock on `main` there. GitHub branch protection stays off unless setup was explicitly told yes.
+- When `layers.githooks` is on, consumer git hooks (`.relentless/githooks`, via `core.hooksPath` or chained onto husky) refuse commits and pushes to main/master and force-pushes. A fresh bootstrap leaves that layer off. A config with no `layers` key keeps the 1.4.11 hooks. On Codex without a sandbox those hooks are advisory, since an agent can bypass them with `git push --no-verify` or `git -c core.hooksPath=/dev/null ...`, so branch protection is the only hard lock on `main` there. GitHub branch protection stays off unless setup was explicitly told yes.
 
 ## Conventional commits (PR10)
 - Subject: `type(scope)?: description` with standard types.
@@ -184,7 +188,7 @@ Project scripts must not swallow errors with bare `|| true` / redirected-away st
 `orchestrator` (session driver), `planner`, `implementer`, `reviewer`, `qa`, `documenter` — Claude `agents/*.md` + Codex `.codex/agents/*.toml`.
 
 ## Protect hooks
-- There is no Stop hook. Before report back, the implementer brief requires passing tests and no uncommitted work (commit a checkpoint; do not stash). QA checks what slips through.
+- There is no Stop hook. Before report back, the implementer brief requires passing tests and no uncommitted work (commit a checkpoint; do not stash). When `layers.qa` is on, QA checks what slips through.
 - `pretool-protect-worktree-write.sh`: implementer writes stay inside the worktree when `layers.worktrees` is on. Commits and pushes on main are the repo's branch protection and, when `layers.githooks` is on, `.relentless/githooks`.
 - `pretool-gh-workflow.sh`: an agent role cannot record a human decision or mark an ADR accepted. `new-adr.sh --status accepted` stays blocked.
 - Run `bash tests/hooks/test-hooks.sh`, `tests/hooks/test-decide-guard.sh`, and `tests/hooks/test-githooks.sh`.
