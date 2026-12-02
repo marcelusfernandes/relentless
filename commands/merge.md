@@ -5,7 +5,7 @@ argument-hint: "<pr-number> [issue-number]"
 
 # /merge
 
-Final orchestrator step. Do **not** run from the implementer session.
+Final orchestrator step when `layers.merge` is on. With that layer off, the human merges. Do **not** run from the implementer session.
 
 ```bash
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr $1 --issue ${2:-}

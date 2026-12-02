@@ -5,6 +5,8 @@ argument-hint: "<pr-number> [issue-number]"
 
 # /review
 
+Run this when `layers.review` is on, and continue to merge only when `layers.merge` is on. With those layers off, stop at `state:review` and the human merges.
+
 **You (orchestrator) run this end-to-end.** Do not stop for a driver to spawn the reviewer.
 
 Prefer one-shot:

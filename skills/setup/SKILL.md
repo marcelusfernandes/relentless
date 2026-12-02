@@ -47,6 +47,8 @@ codex plugin marketplace add marcelusfernandes/relentless
 codex plugin add relentless@relentless
 ```
 
+Both marketplace adds track the repository default branch (`main`), not a release tag. To hold one release: Claude `claude plugin marketplace add marcelusfernandes/relentless#v2.0.0`; Codex `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0`. A full commit SHA as the Claude ref needs Claude Code v2.1.324 or later. Do not write a pin into the consumer `.codex/config.toml`. `--upgrade` removes a legacy project pin from that file.
+
 ## Steps
 
 ```bash
@@ -118,8 +120,7 @@ Never vendor plugin `agents/` / `skills/` into the consumer.
 
 Once the user describes the product, the **orchestrator** (not a human driver) must:
 1. Create milestone + epic + sub-issues
-2. Implement → QA → `state:review`
-3. Spawn isolated reviewer itself (`run-isolated-review.sh --also-merge` or equivalent nested `claude`/`codex`)
-4. Continue to `merge-if-ready` without waiting for a resume prompt
+2. Implement → `state:review`. With every layer off (a fresh bootstrap), stop there. The human merges, and the issue moves to `state:done` once the PR is merged.
+3. When `layers.qa`, `layers.review`, and `layers.merge` are on: QA, then spawn the isolated reviewer (`run-isolated-review.sh --also-merge` or equivalent nested `claude`/`codex`), then `merge-if-ready`, without waiting for a resume prompt.
 
-Dogfood / real-user simulation: install plugin → `/relentless:setup` → answer questions → ask for the product. No mid-flow human wiring of review/merge.
+Dogfood / real-user simulation: install plugin → `/relentless:setup` → answer questions → ask for the product. With the layers off, nobody wires review or merge in the middle of the wave. The human merges at `state:review`.

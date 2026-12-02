@@ -33,7 +33,8 @@ core/scripts/close-epic.sh --repo OWNER/NAME --epic N
 
 State machine:
 - todo → in-progress → review (implementer **stops here**; the orchestrator sets the label)
-- review + isolated approve → merge-if-ready → done
+- With `layers.review` and `layers.merge` off (a fresh bootstrap), the wave stops at `state:review` and the human merges.
+- When those layers are on: review + isolated approve → merge-if-ready → done
 - review + changes_requested → **in-progress**
 
 Assignees: worker while in progress; decider on `human:pending`; after the decider runs `/decide`, back to the worker. The orchestrator assigns.

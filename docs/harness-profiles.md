@@ -2,13 +2,13 @@
 
 Agents **must not** self-review. Use separate processes with different permissions.
 
-**Orchestrator owns the full loop:** after `state:review`, the **same orchestrator session** must spawn the isolated reviewer (nested process), apply the verdict, and run `merge-if-ready` — do **not** stop for a human/driver resume. Prefer `core/scripts/run-isolated-review.sh --also-merge`.
+A fresh bootstrap leaves every layer off. The wave then stops at `state:review` and the human merges. When `layers.review` and `layers.merge` are on, the **orchestrator owns the rest of the loop:** after `state:review`, the **same orchestrator session** must spawn the isolated reviewer (nested process), apply the verdict, and run `merge-if-ready` — do **not** stop for a human/driver resume. Prefer `core/scripts/run-isolated-review.sh --also-merge`. QA before review runs only when `layers.qa` is on.
 
 Recommended orchestrator model: Codex sol 6.1 or astra; Claude Opus or Fable. This is a recommendation only. Agent files do not pin a model, and setup does not warn when another model is selected.
 
 ## Codex CLI
 
-Codex commands have no TTY, even in the interactive TUI. codex-cli 0.165 does not run plugin-bundled hooks: the plugin manifest lists `hooks/hooks.json`, but a live probe (worktree marker present, `gh pr merge` on a missing PR) reached GitHub with no hook call. Codex does run a trusted project's `.codex/hooks.json`, so for `--harness codex|both`, when `layers.worktrees` or `layers.review` is on, bootstrap seeds `.codex/hooks.json` plus `.relentless/codex-hook.sh`, which run the plugin's `pretool-gh-workflow.sh` and `pretool-reviewer-isolation.sh` (Bash only; there is no Codex equivalent of the Edit/Write worktree guard or the `/decide` prompt hook). Trusting the project and approving each hook once via `/hooks` in the TUI is a one-time setup step for you (`[projects."<path>"] trust_level = "trusted"` in the Codex config). `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust; hooks use the primary checkout. If the checkout is not marked trusted, that is a setup note for you. A native Codex subagent's PreToolUse payload sets `agent_type` (for example `implementer`); the isolation hook treats that as the role even when `cwd` is the primary checkout. The main thread has no `agent_type`. A separate `codex exec` implementer has no `agent_type` either; it relies on inherited `RELENTLESS_ROLE`. The other guard, always on, is `.codex/agents/<role>.toml` `developer_instructions`, derived from `agents/<role>.md` (worktree, stop at `state:review`, no commit or push on main, read-only reviewer, QA and documenter limits, and the decision rules). `tests/agents/test-codex-agent-briefs.py` fails if a TOML drops a normative line from its brief.
+Codex commands have no TTY, even in the interactive TUI. codex-cli 0.165 does not run plugin-bundled hooks: the plugin manifest lists `hooks/hooks.json`, but a live probe (worktree marker present, `gh pr merge` on a missing PR) reached GitHub with no hook call. Codex does run a trusted project's `.codex/hooks.json`, so for `--harness codex|both`, when `layers.worktrees` or `layers.review` is on, bootstrap seeds `.codex/hooks.json` plus `.relentless/codex-hook.sh`, which run the plugin's `pretool-gh-workflow.sh` and `pretool-reviewer-isolation.sh` (Bash only; there is no Codex equivalent of the Edit/Write worktree guard or the `/decide` prompt hook). The implementer block in that script (no `gh pr merge`, no `apply-review-verdict`) does not follow `layers.review`: it stays on whenever the hook runs. Reviewer-side checks in the same script follow `layers.review`. On Claude the plugin hook runs either way. On Codex the script runs only from the seeded `.codex/hooks.json`. Trusting the project and approving each hook once via `/hooks` in the TUI is a one-time setup step for you (`[projects."<path>"] trust_level = "trusted"` in the Codex config). `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust; hooks use the primary checkout. If the checkout is not marked trusted, that is a setup note for you. A native Codex subagent's PreToolUse payload sets `agent_type` (for example `implementer`); the isolation hook treats that as the role even when `cwd` is the primary checkout. The main thread has no `agent_type`. A separate `codex exec` implementer has no `agent_type` either; it relies on inherited `RELENTLESS_ROLE`. The other guard, always on, is `.codex/agents/<role>.toml` `developer_instructions`, derived from `agents/<role>.md` (worktree, stop at `state:review`, no commit or push on main, read-only reviewer, QA and documenter limits, and the decision rules). `tests/agents/test-codex-agent-briefs.py` fails if a TOML drops a normative line from its brief.
 
 ### Implementer / orchestrator (needs git + gh)
 ```bash
@@ -80,6 +80,9 @@ core/scripts/run-isolated-review.sh --repo OWNER/NAME --pr N --issue N \
 ```
 
 ## Orchestrator final step (both)
+
+This step runs when `layers.merge` is on, with `layers.review` on as well. With the merge layer off, the human merges after `state:review`.
+
 After isolated review returns `approved` and `apply-review-verdict.sh … --verdict approved`:
 ```bash
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
@@ -95,7 +98,7 @@ export RELENTLESS_ROOT="<installPath>"
 
 # Codex — prefer cache path, not .tmp marketplaces clone
 # ~/.codex/plugins/cache/relentless/relentless/<version>/
-export RELENTLESS_ROOT=~/.codex/plugins/cache/relentless/relentless/1.4.6
+export RELENTLESS_ROOT=~/.codex/plugins/cache/relentless/relentless/2.0.0
 ```
 
 ## Project-scoped plugin install
@@ -116,11 +119,11 @@ Agents share the human's GitHub identity. There is no marker file or env token t
 
 `merge-if-ready` posts `blocked: ADR accepted without a verified decision-request` and exits non-zero, without merging, when the diff has an accepted ADR and neither the linked issue nor its native sub-issue parent has a human record (`relentless:author=human` for `decider.name` and `relentless:decision`). Body lines such as `Parent:` / `Epic:` / `Part of #N`, and an issue cited only inside the ADR, do not count. `merge:auto` and `merge:human` both stop.
 
-If the issue has `human:pending`, move on to another ready issue. The human answers on the issue.
+If the issue has `human:pending`, move on to another ready issue. The human answers on the issue. If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, that stop is a decision request on GitHub (`human:pending` and `state:blocked`), not a question or a stop left only in chat.
 
 ## Git hooks in the consumer repo
 
-Setup / `bootstrap.sh` installs `.relentless/githooks/pre-commit` and `pre-push`:
+When `layers.githooks` is on, setup / `bootstrap.sh` installs `.relentless/githooks/pre-commit` and `pre-push`:
 
 - Unset `core.hooksPath` → set it to `.relentless/githooks`. An existing executable `.git/hooks/pre-commit` or `pre-push` is still chained.
 - Existing `core.hooksPath` (husky or otherwise) → left unchanged; the hook files gain one `# relentless:githooks` chain call. Re-running does not duplicate it.

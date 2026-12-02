@@ -5,6 +5,8 @@ description: Final orchestrator step after isolated review — resolve merge:aut
 
 # PR merge gate (orchestrator FINAL step)
 
+Run this when `layers.review` and `layers.merge` are on. With the merge layer off, stop at `state:review` and the human merges.
+
 After the **isolated** reviewer returns and you run `apply-review-verdict.sh`:
 
 ## Sequence (mandatory — no human resume)

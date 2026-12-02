@@ -52,9 +52,11 @@ Every workflow comment:
 ## Human decisions
 When moving an issue to `human:pending`, the orchestrator comments with the question, the options, and a recommendation (`core/templates/decision-request.md`, skill `human-gate`), then moves on. Workers report what needs deciding. They never add `human:pending` or `human:decided`.
 
-The human answers on the issue and the label becomes `human:decided`. Agents do not record that answer. ADRs are created **proposed**. Outside the orchestrator's list of human waits, do not pause for a human.
+The human answers on the issue and the label becomes `human:decided`. Agents do not record that answer. ADRs are created **proposed**. Outside the orchestrator's list of human waits, do not pause for a human. If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, that stop is a decision request on GitHub (`human:pending` + `state:blocked`), not a question or a stop left only in chat.
 
 ## Orchestrator loop (implement → review → merge)
+
+A fresh bootstrap leaves every layer off. The wave then stops at `state:review` and the human merges. QA, the isolated reviewer, and `merge-if-ready` below run when `layers.qa`, `layers.review`, and `layers.merge` are on.
 
 ```
 in-progress → (QA) → state:review → [STOP implementer]
@@ -145,6 +147,7 @@ Bootstrap adds a missing `.relentless/config.json` (repo `base`, allowed merge m
 ## Plugin install (do not copy agents/skills)
 - **Claude (prefer project scope):** `claude plugin install relentless@relentless --scope project -y` after `marketplace add` — writes `.claude/settings.json` `enabledPlugins` so collaborators are prompted.
 - **Codex 0.165.x:** no project-scope flag on `codex plugin add` (user-level `~/.codex/config.toml` only). Each collaborator runs `codex plugin marketplace add` + `codex plugin add`.
+- Marketplace add tracks this repo's default branch (`main`), not a release tag. Pin with `marcelusfernandes/relentless#v2.0.0` on Claude, or `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` on Codex. A full commit SHA as the Claude ref needs Claude Code v2.1.324 or later. Do not write a pin into the consumer `.codex/config.toml`.
 
 ## Headless / CLI notes
 - Claude: `claude -p` buffers stdout when redirected — use `--output-format stream-json` **with `--verbose`** (required on 2.1.x+). Pass large prompts via **stdin**, not argv.
@@ -163,7 +166,7 @@ Bootstrap adds a missing `.relentless/config.json` (repo `base`, allowed merge m
 - Skill `worktree-segura`; scripts `worktree-create.sh` / `worktree-cleanup.sh`.
 - Branch `<type>/<n>-<slug>` from the repo base branch (`base` in `.relentless/config.json`) only. Remote push = lock.
 - Hooks: `pretool-protect-worktree-write` when `layers.worktrees` is on (Claude). There is no Stop hook and no `pretool-protect-main`. The implementer brief requires passing tests and a commit before report back. Codex honors the same rules in agent briefs (no Stop hooks).
-- Consumer git hooks (`.relentless/githooks`, via `core.hooksPath` or chained onto husky) refuse commits and pushes to main/master and force-pushes. On Codex without a sandbox those hooks are advisory, since an agent can bypass them with `git push --no-verify` or `git -c core.hooksPath=/dev/null ...`, so branch protection is the only hard lock on `main` there. GitHub branch protection stays off unless setup was explicitly told yes.
+- Consumer git hooks (`.relentless/githooks`, via `core.hooksPath` or chained onto husky), when `layers.githooks` is on, refuse commits and pushes to main/master and force-pushes. A config with no `layers` key keeps that layer on. A fresh bootstrap leaves it off. On Codex without a sandbox those hooks are advisory, since an agent can bypass them with `git push --no-verify` or `git -c core.hooksPath=/dev/null ...`, so branch protection is the only hard lock on `main` there. GitHub branch protection stays off unless setup was explicitly told yes.
 
 ## Conventional commits (PR10)
 - Subject: `type(scope)?: description` with standard types.
