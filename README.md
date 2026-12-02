@@ -167,6 +167,8 @@ The marketplace catalogs do not follow a tag. Each plugin entry points at this r
 
 An add or update with no ref follows the repository's default branch. For this repo that branch is `main`, so installs and updates get whatever is on `main`, not the `v2.0.0` tag. Claude Code documents this: `owner/repo` with no `#ref` clones the default branch, and `claude plugin marketplace update` refreshes that ref (the default branch, when you did not pin one). Codex documents `marketplaces.<name>.ref` as optional; with it unset, the marketplace is not pinned to a tag.
 
+These pin mechanisms come from each harness's own documentation (Claude Code marketplace docs; Codex config reference) and were not tested against this repo.
+
 **Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
 
 ```bash

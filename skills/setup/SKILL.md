@@ -129,4 +129,4 @@ Once the user describes the product, the orchestrator:
 
 If anything stops the orchestrator, including before any issue exists, it asks on GitHub (`human:pending` and `state:blocked`) and does not end the turn with the question only in chat.
 
-Dogfood: install the plugin, run `/relentless:setup`, answer the questions, and ask for the product. Do not wire review or merge by hand while those layers are off.
+Dogfood: install the plugin, run `/relentless:setup`, answer the questions, and ask for the product. Do not wire review or merge by hand while those layers are on; with them off, a human merges at state:review.
