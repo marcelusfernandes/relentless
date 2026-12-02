@@ -288,5 +288,21 @@ if command -v python3 >/dev/null 2>&1; then
   printf 'timing 24KB escaped quotes=%sms\n' "$((t1 - t0))"
 fi
 
+# Review round 2: relative cd chains, escaped spaces, and many cds.
+mkdir -p "$TMP/par"
+git -C "$TMP/primary" worktree add -q -b feat/10-sp "$TMP/par/wt two" "$(git -C "$TMP/primary" rev-list --max-parents=0 HEAD)"
+mkdir -p "$TMP/par/wt two/.relentless"
+printf '{"issue":10}\n' >"$TMP/par/wt two/.relentless/worktree.json"
+expect_rc rv2-relative-chain "$TMP/primary" "$claude_env" \
+  "cd ${TMP}/par; cd 'wt two' && gh pr merge 1" 2 1
+expect_rc rv2-escaped-space-path "$TMP/primary" "$claude_env" \
+  "cd ${TMP}/par/wt\\ two && gh pr merge 1" 2 1
+many=""
+for _ in $(seq 1 20); do many+="cd /; "; done
+expect_rc rv2-many-cds "$TMP/primary" "$claude_env" \
+  "${many}cd ${TMP}/wt && gh pr merge 1" 2 1
+expect_rc rv2-echo-cd-main "$TMP/primary" "$claude_env" \
+  "echo \"cd ${TMP}/wt\"; gh pr merge 1" 0 0
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

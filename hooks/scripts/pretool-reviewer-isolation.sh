@@ -170,38 +170,52 @@ worktree_marker_at() {
 # Paths are not evaluated (no $VAR or ~ expansion); relative paths use the
 # payload cwd. Out of scope: pushd, bash -c with a nested quoted script, and a
 # script that calls gh internally.
-CMD_SIGNAL_MAX_DIRS=16
+# More distinct directories than this and the command is treated as naming a
+# worktree (fail closed) instead of spending the hook timeout on git calls.
+CMD_SIGNAL_MAX_DIRS=200
 
 command_sets_implementer_role() {
   printf '%s\n' "$CMD_SCAN" | grep -qE '(^|[^A-Za-z0-9_])RELENTLESS_ROLE=("implementer"|'"'"'implementer'"'"'|implementer)([^A-Za-z0-9_-]|$)'
 }
 
-# Prints candidate directories, one per line, unquoted.
+# Prints candidate directories in command order, one per line, unquoted.
+# Lines are tagged: "c <dir>" for a cd target, "w <dir>" for RELENTLESS_WORKTREE.
 command_dir_candidates() {
-  local re_val='("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:];&|()"'"'"']+)'
-  {
-    printf '%s\n' "$CMD_SCAN" | grep -oE "(^|[[:space:];&|(])cd[[:space:]]+${re_val}" \
-      | sed -E 's/^[[:space:];&|(]*cd[[:space:]]+//' || true  # intentional: no match is fine
-    printf '%s\n' "$CMD_SCAN" | grep -oE "(^|[^A-Za-z0-9_])RELENTLESS_WORKTREE=${re_val}" \
-      | sed -E 's/^.*RELENTLESS_WORKTREE=//' || true  # intentional: no match is fine
-  } | sed -E -e 's/^"(.*)"$/\1/' -e "s/^'(.*)'\$/\\1/" | head -n "$CMD_SIGNAL_MAX_DIRS"
+  local re_val='("[^"]*"|'"'"'[^'"'"']*'"'"'|([^[:space:];&|()"'"'"'\\]|\\.)+)'
+  printf '%s\n' "$CMD_SCAN" \
+    | grep -oE "((^|[[:space:];&|(])cd[[:space:]]+${re_val})|((^|[^A-Za-z0-9_])RELENTLESS_WORKTREE=${re_val})" \
+    | sed -E -e 's/^[[:space:];&|(]*cd[[:space:]]+/c /' -e 's/^.*RELENTLESS_WORKTREE=/w /' \
+    | sed -E -e 's/^(.) "(.*)"$/\1 \2/' -e "s/^(.) '(.*)'\$/\\1 \\2/" -e 's/\\(.)/\1/g' \
+    || true  # intentional: no match is fine
 }
 
 command_names_marked_worktree() {
-  local dir="" base=""
+  local line="" kind="" dir="" base="" cur="" n=0
   if command -v jq >/dev/null 2>&1 && [[ -n "${INPUT:-}" ]]; then
     base="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)"  # intentional fail-soft
   fi
   [[ -n "$base" ]] || base="$(pwd)"
-  while IFS= read -r dir; do
-    [[ -n "$dir" ]] || continue
-    case "$dir" in
-      /*) ;;
-      *) dir="${base%/}/${dir}" ;;
-    esac
-    if worktree_marker_at "$dir"; then
+  cur="$base"
+  while IFS= read -r line; do
+    kind="${line%% *}"
+    dir="${line#* }"
+    [[ -n "$dir" && "$line" == *" "* ]] || continue
+    n=$((n + 1))
+    if [[ "$n" -gt "$CMD_SIGNAL_MAX_DIRS" ]]; then
       return 0
     fi
+    case "$dir" in
+      /*)
+        worktree_marker_at "$dir" && return 0
+        [[ "$kind" == c ]] && cur="$dir"
+        ;;
+      *)
+        # A relative cd follows the cds before it; also try the payload cwd.
+        worktree_marker_at "${cur%/}/${dir}" && return 0
+        worktree_marker_at "${base%/}/${dir}" && return 0
+        [[ "$kind" == c ]] && cur="${cur%/}/${dir}"
+        ;;
+    esac
   done < <(command_dir_candidates)
   return 1
 }
