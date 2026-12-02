@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # PreToolUse: block an implementer from applying review:approved / apply-review-verdict / merge-if-ready.
 # The signal that reaches this process is an untracked .relentless/worktree.json at the git toplevel
-# (this process cwd, the payload cwd, or the directory a leading `cd <dir> &&` / `cd <dir>;` enters).
+# of this process cwd, the payload cwd, or a directory the command names with `cd <dir>` or
+# RELENTLESS_WORKTREE=<dir> (anywhere in the command, any assignment form).
+# RELENTLESS_ROLE=implementer assigned anywhere in the command is an implementer signal even with no marker.
 # Role env vars are an extra signal. Reviewer, qa, planner, and documenter stay on their own path.
-# An inherited orchestrator role does not override that marker. Claude/Codex: exit 2 = block.
+# An inherited orchestrator role does not override a marker or a command that sets implementer.
+# Claude/Codex: exit 2 = block.
 #
 # Avoid false positives on docs/heredocs that merely *mention* approval or merge:
 # strip heredoc bodies before matching, and require command-like patterns.
@@ -137,9 +140,10 @@ ROLE="${RELENTLESS_ROLE:-${CODEX_THREAD_ROLE:-}}"
 AGENT="${CLAUDE_AGENT:-${AGENT_NAME:-}}"
 
 # worktree-create writes this marker. Claude does not export a role into the
-# hook process. A Codex child can inherit RELENTLESS_ROLE=orchestrator from
-# the parent. An untracked marker is still the implementer signal in both cases.
-# A tracked marker is on every checkout of that commit, including main, so it
+# hook process; the worktree brief puts `export RELENTLESS_ROLE=implementer`
+# on the command itself. A Codex child can inherit RELENTLESS_ROLE=orchestrator
+# from the parent. An untracked marker is still the implementer signal in both
+# cases. A tracked marker is on every checkout of that commit, including main, so it
 # is not a role signal. protect-worktree-write still treats a present file as
 # a worktree for path confinement; that check is not this role check.
 worktree_marker_at() {
@@ -157,50 +161,67 @@ worktree_marker_at() {
   return 0
 }
 
-# Leading `cd <dir> &&` or `cd <dir>;` only. The path is not evaluated.
-# pushd, bash -c, a subshell, and a cd later in the command are not this signal.
-command_cd_target() {
-  local line="" rest="" dir="" base=""
-  line="${CMD#"${CMD%%[![:space:]]*}"}"
-  [[ "$line" == cd[[:space:]]* ]] || return 1
-  rest="${line#cd}"
-  rest="${rest#"${rest%%[![:space:]]*}"}"
-  if [[ "$rest" == \"* ]]; then
-    rest="${rest#\"}"
-    dir="${rest%%\"*}"
-    rest="${rest#*\"}"
-  elif [[ "$rest" == \'* ]]; then
-    rest="${rest#\'}"
-    dir="${rest%%\'*}"
-    rest="${rest#*\'}"
-  else
-    dir="$rest"
-    dir="${dir%%[[:space:]]*}"
-    dir="${dir%%;*}"
-    dir="${dir%%&*}"
-    rest="${rest#"$dir"}"
+# Command-string signals. A linear grep scan, not a shell parser: it must stay
+# fast on any payload (a hook that times out fails open) and it errs toward
+# blocking. Two signals, read anywhere in the command (heredoc bodies dropped):
+# - a RELENTLESS_ROLE=implementer assignment (export, inline, or env), and
+# - a worktree directory named by `cd <dir>` or RELENTLESS_WORKTREE=<dir> that
+#   has the untracked marker.
+# Paths are not evaluated (no $VAR or ~ expansion); relative paths use the
+# payload cwd. Out of scope: pushd, bash -c with a nested quoted script, and a
+# script that calls gh internally.
+# More distinct directories than this and the command is treated as naming a
+# worktree (fail closed) instead of spending the hook timeout on git calls.
+CMD_SIGNAL_MAX_DIRS=200
+
+command_sets_implementer_role() {
+  printf '%s\n' "$CMD_SCAN" | grep -qE '(^|[^A-Za-z0-9_])RELENTLESS_ROLE=("implementer"|'"'"'implementer'"'"'|implementer)([^A-Za-z0-9_-]|$)'
+}
+
+# Prints candidate directories in command order, one per line, unquoted.
+# Lines are tagged: "c <dir>" for a cd target, "w <dir>" for RELENTLESS_WORKTREE.
+command_dir_candidates() {
+  local re_val='("[^"]*"|'"'"'[^'"'"']*'"'"'|([^[:space:];&|()"'"'"'\\]|\\.)+)'
+  printf '%s\n' "$CMD_SCAN" \
+    | grep -oE "((^|[[:space:];&|(])cd[[:space:]]+${re_val})|((^|[^A-Za-z0-9_])RELENTLESS_WORKTREE=${re_val})" \
+    | sed -E -e 's/^[[:space:];&|(]*cd[[:space:]]+/c /' -e 's/^.*RELENTLESS_WORKTREE=/w /' \
+    | sed -E -e 's/^(.) "(.*)"$/\1 \2/' -e "s/^(.) '(.*)'\$/\\1 \\2/" -e 's/\\(.)/\1/g' \
+    || true  # intentional: no match is fine
+}
+
+command_names_marked_worktree() {
+  local line="" kind="" dir="" base="" cur="" n=0
+  if command -v jq >/dev/null 2>&1 && [[ -n "${INPUT:-}" ]]; then
+    base="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)"  # intentional fail-soft
   fi
-  [[ -n "$dir" ]] || return 1
-  rest="${rest#"${rest%%[![:space:]]*}"}"
-  [[ "$rest" == "&&"* || "$rest" == ";"* ]] || return 1
-  case "$dir" in
-    /*) ;;
-    *)
-      base=""
-      if command -v jq >/dev/null 2>&1 && [[ -n "${INPUT:-}" ]]; then
-        base="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)"  # intentional fail-soft
-      fi
-      if [[ -z "$base" ]]; then
-        base="$(pwd)" || return 1
-      fi
-      dir="${base%/}/${dir}"
-      ;;
-  esac
-  printf '%s' "$dir"
+  [[ -n "$base" ]] || base="$(pwd)"
+  cur="$base"
+  while IFS= read -r line; do
+    kind="${line%% *}"
+    dir="${line#* }"
+    [[ -n "$dir" && "$line" == *" "* ]] || continue
+    n=$((n + 1))
+    if [[ "$n" -gt "$CMD_SIGNAL_MAX_DIRS" ]]; then
+      return 0
+    fi
+    case "$dir" in
+      /*)
+        worktree_marker_at "$dir" && return 0
+        [[ "$kind" == c ]] && cur="$dir"
+        ;;
+      *)
+        # A relative cd follows the cds before it; also try the payload cwd.
+        worktree_marker_at "${cur%/}/${dir}" && return 0
+        worktree_marker_at "${base%/}/${dir}" && return 0
+        [[ "$kind" == c ]] && cur="${cur%/}/${dir}"
+        ;;
+    esac
+  done < <(command_dir_candidates)
+  return 1
 }
 
 in_implementer_worktree() {
-  local pcwd="" cd_dir=""
+  local pcwd=""
   if worktree_marker_at "$(pwd)"; then
     return 0
   fi
@@ -210,19 +231,18 @@ in_implementer_worktree() {
   if [[ -n "$pcwd" ]] && worktree_marker_at "$pcwd"; then
     return 0
   fi
-  if cd_dir="$(command_cd_target)"; then
-    if worktree_marker_at "$cd_dir"; then
-      return 0
-    fi
-  fi
-  return 1
+  command_names_marked_worktree
 }
 
 # Env role is an extra signal. Reviewer, qa, planner, and documenter are not
 # implementers, even inside a worktree. Orchestrator is not that exception:
 # a Codex child inherits RELENTLESS_ROLE=orchestrator, and the untracked marker
-# (process cwd, payload cwd, or a leading cd target) still means implementer.
-# With no marker, an orchestrator on the main checkout can merge.
+# (process cwd, payload cwd, or a marked directory the command names) still
+# means implementer. RELENTLESS_ROLE=implementer written anywhere in the
+# command is the same signal when this process has no other role, even if the
+# assignment only applies to another simple command on the line: the hook
+# blocks rather than guesses. Orchestrators merge with merge-if-ready.sh from
+# the main checkout, which passes.
 is_implementer=0
 other_role=0
 case "$ROLE" in
@@ -232,6 +252,8 @@ case "$AGENT" in
   reviewer|qa|planner|documenter|*:reviewer|*:qa|*:planner|*:documenter) other_role=1 ;;
 esac
 if [[ "$ROLE" == "implementer" ]] || [[ "$AGENT" == *"implementer"* ]]; then
+  is_implementer=1
+elif [[ "$other_role" -eq 0 ]] && command_sets_implementer_role; then
   is_implementer=1
 elif [[ "$other_role" -eq 0 ]] && in_implementer_worktree; then
   is_implementer=1
