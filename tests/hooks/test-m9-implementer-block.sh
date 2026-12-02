@@ -28,6 +28,13 @@
 # - `export A=1; B=2; cd <wt> && … gh pr merge` must still see the cd target.
 # - `export RELENTLESS_ROLE=orchestrator; gh pr merge` on the main checkout stays allowed.
 #
+# Codex native subagent: the payload cwd is the primary checkout even when the
+# command runs in a worktree. agent_type is the role (the main thread omits it).
+# {"agent_type":"implementer", cwd:<primary>, "gh pr merge"} exits 2 with
+# BLOCKED: implementer, including `cd <wt> && gh pr merge` and
+# `export X=1; cd <wt> && gh pr merge`. No agent_type on main stays rc=0.
+# agent_type reviewer is not an implementer; the gh api check still applies.
+#
 # Real harness contract:
 # - hooks/hooks.json command (Claude plugin.json and Codex .codex-plugin/plugin.json
 #   and plugin.json com.openai.hooks all point at this file):
@@ -86,13 +93,19 @@ codex_env="-u CLAUDE_PLUGIN_ROOT PLUGIN_ROOT=$ROOT"
 # the parent orchestrator role a Codex child inherits, then the plugin root.
 codex_orch="-u CLAUDE_PLUGIN_ROOT RELENTLESS_ROLE=orchestrator PLUGIN_ROOT=$ROOT"
 
-# want_block 1: stderr contains the implementer BLOCKED line. 0: it must not.
-expect_rc() { # name cwd env-prefix command want-rc want-block
+# want_block 1: stderr contains the marker (default BLOCKED: implementer). 0: it must not.
+# Optional agent_type is the Codex native-subagent field. Omit it for no role.
+expect_rc() { # name cwd env-prefix command want-rc want-block [agent_type] [marker]
   local name="$1" cwd="$2" envline="$3" command_text="$4" want="$5" want_block="$6"
-  local payload errf rc err blocked=0
+  local payload errf rc err blocked=0 agent_type="${7:-}" marker="${8:-BLOCKED: implementer}"
   errf="$(mktemp)"
-  payload="$(jq -n --arg c "$command_text" --arg cwd "$cwd" \
-    '{hook_event_name:"PreToolUse", tool_name:"Bash", cwd:$cwd, tool_input:{command:$c}}')"
+  if [[ -n "$agent_type" ]]; then
+    payload="$(jq -n --arg c "$command_text" --arg cwd "$cwd" --arg agent "$agent_type" \
+      '{hook_event_name:"PreToolUse", tool_name:"Bash", cwd:$cwd, agent_type:$agent, tool_input:{command:$c}}')"
+  else
+    payload="$(jq -n --arg c "$command_text" --arg cwd "$cwd" \
+      '{hook_event_name:"PreToolUse", tool_name:"Bash", cwd:$cwd, tool_input:{command:$c}}')"
+  fi
   rc="$(
     cd "$cwd" && printf '%s' "$payload" | env \
       -u RELENTLESS_ROLE -u CODEX_THREAD_ROLE -u CLAUDE_AGENT -u AGENT_NAME \
@@ -101,7 +114,7 @@ expect_rc() { # name cwd env-prefix command want-rc want-block
   )"
   err="$(cat "$errf")"
   rm -f "$errf"
-  if printf '%s\n' "$err" | grep -q 'BLOCKED: implementer'; then
+  if printf '%s\n' "$err" | grep -F -q "$marker"; then
     blocked=1
   fi
   if [[ "$rc" -eq "$want" && "$blocked" -eq "$want_block" ]]; then
@@ -303,6 +316,31 @@ expect_rc rv2-many-cds "$TMP/primary" "$claude_env" \
   "${many}cd ${TMP}/wt && gh pr merge 1" 2 1
 expect_rc rv2-echo-cd-main "$TMP/primary" "$claude_env" \
   "echo \"cd ${TMP}/wt\"; gh pr merge 1" 0 0
+
+# Codex native subagent. cwd is the primary checkout (a tracked marker there is
+# not a signal). agent_type implementer blocks regardless of cwd.
+expect_rc agent-impl-main "$TMP/primary" "$codex_env" \
+  "gh pr merge 1 --squash" 2 1 implementer
+expect_rc agent-impl-cd "$TMP/primary" "$codex_env" \
+  "cd ${TMP}/wt && gh pr merge 1 --squash" 2 1 implementer
+expect_rc agent-impl-export-cd "$TMP/primary" "$codex_env" \
+  "export X=1; cd ${TMP}/wt && gh pr merge 1 --squash" 2 1 implementer
+expect_rc agent-impl-merge-ready "$TMP/primary" "$codex_env" \
+  "core/scripts/merge-if-ready.sh --pr 1" 2 1 implementer
+expect_rc agent-impl-label "$TMP/primary" "$codex_env" \
+  "gh pr edit 1 --add-label review:approved" 2 1 implementer
+expect_rc agent-impl-over-orch "$TMP/primary" "$codex_orch" \
+  "gh pr merge 1 --squash" 2 1 implementer
+expect_rc agent-impl-over-env "$TMP/primary" "$codex_env CLAUDE_AGENT=reviewer" \
+  "gh pr merge 1 --squash" 2 1 implementer
+expect_rc agent-none-main "$TMP/primary" "$codex_env" \
+  "gh pr merge 1 --squash" 0 0
+expect_rc agent-reviewer-merge "$TMP/primary" "$codex_env" \
+  "gh pr merge 1 --squash" 0 0 reviewer
+expect_rc agent-reviewer-wt "$TMP/wt" "$codex_env" \
+  "gh pr merge 1 --squash" 0 0 reviewer
+expect_rc agent-reviewer-api "$TMP/primary" "$codex_env" \
+  "gh api -X GET foo -X POST" 2 1 reviewer "BLOCKED: reviewer"
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

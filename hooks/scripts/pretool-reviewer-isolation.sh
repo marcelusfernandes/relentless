@@ -6,6 +6,9 @@
 # RELENTLESS_ROLE=implementer assigned anywhere in the command is an implementer signal even with no marker.
 # Role env vars are an extra signal. Reviewer, qa, planner, and documenter stay on their own path.
 # An inherited orchestrator role does not override a marker or a command that sets implementer.
+# Codex native subagent payloads set agent_type (the main thread omits it). That value is the
+# role even when cwd is the primary checkout. A separate `codex exec` implementer has no
+# agent_type and still relies on RELENTLESS_ROLE. Claude payloads omit agent_type.
 # Claude/Codex: exit 2 = block.
 #
 # Avoid false positives on docs/heredocs that merely *mention* approval or merge:
@@ -137,7 +140,9 @@ reviewer_gh_api_unsafe() {
 }
 
 ROLE="${RELENTLESS_ROLE:-${CODEX_THREAD_ROLE:-}}"
-AGENT="${CLAUDE_AGENT:-${AGENT_NAME:-}}"
+# Payload agent_type wins over CLAUDE_AGENT and AGENT_NAME. jq failure leaves it empty.
+PAYLOAD_AGENT="$(printf '%s' "$INPUT" | jq -r '.agent_type // empty' 2>/dev/null || true)"  # intentional fail-soft
+AGENT="${PAYLOAD_AGENT:-${CLAUDE_AGENT:-${AGENT_NAME:-}}}"
 
 # worktree-create writes this marker. Claude does not export a role into the
 # hook process; the worktree brief puts `export RELENTLESS_ROLE=implementer`

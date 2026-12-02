@@ -32,10 +32,17 @@ git -C "$TMP/primary" worktree add -q -b feat/9-x "$TMP/wt" HEAD
 mkdir -p "$TMP/wt/.relentless"
 printf '{"issue":9}\n' >"$TMP/wt/.relentless/worktree.json"
 
-payload() { jq -nc --arg c "$1" --arg cwd "$2" '{tool_name:"Bash",tool_input:{command:$c},cwd:$cwd,hook_event_name:"PreToolUse"}'; }
-run_shim() { # env-root cwd command
-  local root="$1" cwd="$2" cmd="$3"
-  (cd "$cwd" && payload "$cmd" "$cwd" | env -u RELENTLESS_ROLE -u CODEX_THREAD_ROLE -u CLAUDE_AGENT -u AGENT_NAME \
+payload() { # command cwd [agent_type]
+  if [[ -n "${3:-}" ]]; then
+    jq -nc --arg c "$1" --arg cwd "$2" --arg agent "$3" \
+      '{tool_name:"Bash",tool_input:{command:$c},cwd:$cwd,hook_event_name:"PreToolUse",agent_type:$agent}'
+  else
+    jq -nc --arg c "$1" --arg cwd "$2" '{tool_name:"Bash",tool_input:{command:$c},cwd:$cwd,hook_event_name:"PreToolUse"}'
+  fi
+}
+run_shim() { # env-root cwd command [agent_type]
+  local root="$1" cwd="$2" cmd="$3" agent="${4:-}"
+  (cd "$cwd" && payload "$cmd" "$cwd" "$agent" | env -u RELENTLESS_ROLE -u CODEX_THREAD_ROLE -u CLAUDE_AGENT -u AGENT_NAME \
     HOME="$TMP/home" RELENTLESS_ROOT="$root" bash "$SHIM" pretool-reviewer-isolation 2>"$TMP/err")
 }
 
@@ -46,6 +53,14 @@ run_shim "$ROOT" "$TMP/primary" "cd $TMP/wt && gh pr merge 1 --squash"; rc=$?
 if [[ $rc -eq 2 ]]; then ok; else bad "shim cd-into-worktree rc=$rc (want 2)"; fi
 run_shim "$ROOT" "$TMP/primary" "gh pr merge 1 --squash"; rc=$?
 if [[ $rc -eq 0 ]]; then ok; else bad "shim on main rc=$rc (want 0)"; fi
+
+# Native subagent: cwd stays on the primary checkout. agent_type is the role.
+run_shim "$ROOT" "$TMP/primary" "gh pr merge 1 --squash" implementer; rc=$?
+if [[ $rc -eq 2 ]] && grep -q 'BLOCKED: implementer' "$TMP/err"; then ok; else bad "shim agent_type implementer on main rc=$rc (want 2 + BLOCKED)"; fi
+run_shim "$ROOT" "$TMP/primary" "cd $TMP/wt && gh pr merge 1 --squash" implementer; rc=$?
+if [[ $rc -eq 2 ]] && grep -q 'BLOCKED: implementer' "$TMP/err"; then ok; else bad "shim agent_type implementer cd rc=$rc (want 2 + BLOCKED)"; fi
+run_shim "$ROOT" "$TMP/primary" "export X=1; cd $TMP/wt && gh pr merge 1 --squash" implementer; rc=$?
+if [[ $rc -eq 2 ]] && grep -q 'BLOCKED: implementer' "$TMP/err"; then ok; else bad "shim agent_type implementer export+cd rc=$rc (want 2 + BLOCKED)"; fi
 
 # No RELENTLESS_ROOT: the newest Codex cache directory is used.
 mkdir -p "$TMP/home/.codex/plugins/cache/relentless/relentless"
@@ -84,14 +99,45 @@ for mode in on off; do
   else
     printf '%s\n' '{"base":"main","layers":{"worktrees":false,"review":false,"merge":false}}' >"$c/.relentless/config.json"
   fi
-  PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/bootstrap.sh" --repo o/n --workdir "$c" --harness both --apply \
+  CODEX_HOME="$TMP/codex-home" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/bootstrap.sh" --repo o/n --workdir "$c" --harness both --apply \
     >"$TMP/boot-$mode.log" 2>&1 || true  # intentional: the log is checked below
   if [[ "$mode" == on ]]; then
     if [[ -f "$c/.codex/hooks.json" && -x "$c/.relentless/codex-hook.sh" ]]; then ok; else bad "bootstrap layers.worktrees=true did not seed the Codex hooks"; fi
+    if grep -q 'approved once via /hooks' "$TMP/boot-$mode.log" \
+      && grep -q 'not marked trusted' "$TMP/boot-$mode.log"; then
+      ok
+    else
+      bad "bootstrap seed did not warn that untrusted projects skip the M9 guard"
+    fi
   else
     if [[ ! -e "$c/.codex/hooks.json" && ! -e "$c/.relentless/codex-hook.sh" ]]; then ok; else bad "bootstrap layers off seeded the Codex hooks"; fi
+    if grep -q 'approved once via /hooks' "$TMP/boot-$mode.log"; then
+      bad "bootstrap layers off printed the Codex hook trust warning"
+    else
+      ok
+    fi
   fi
 done
+
+# Trusted checkout: still say hooks need one /hooks approval, and do not claim the path is untrusted.
+abs="$(cd "$TMP/consumer-on" && pwd)"
+mkdir -p "$TMP/codex-trusted"
+cat >"$TMP/codex-trusted/config.toml" <<EOF
+[projects."/tmp/other"]
+trust_level = "untrusted"
+
+[projects."${abs}"]
+trust_level = "trusted"
+EOF
+CODEX_HOME="$TMP/codex-trusted" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/bootstrap.sh" \
+  --repo o/n --workdir "$TMP/consumer-on" --harness both --apply \
+  >"$TMP/boot-trusted.log" 2>&1 || true  # intentional: the log is checked below
+if grep -q 'approved once via /hooks' "$TMP/boot-trusted.log" \
+  && ! grep -q 'not marked trusted' "$TMP/boot-trusted.log"; then
+  ok
+else
+  bad "bootstrap trusted project warning was wrong"
+fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
