@@ -90,6 +90,11 @@ CORE_ROLES = ("orchestrator", "implementer")
 HUMAN_DECIDED_SENTENCE = (
     "Never add `human:decided` and never decide for the human, even when the answer looks obvious."
 )
+UNRESOLVED_BLOCKER_SENTENCE = (
+    "A blocker you cannot resolve becomes a decision request on the issue "
+    "(create the issue if needed), using the normal `human:pending` flow; "
+    "never end the session silently."
+)
 STOPWORDS = {
     "about", "after", "again", "agent", "agents", "allow", "allows", "along",
     "already", "another", "apply", "around", "because", "before", "being",
@@ -290,6 +295,10 @@ def main() -> int:
                     failures.append("orchestrator: missing the separate Never add human:decided sentence")
                 if HUMAN_DECIDED_SENTENCE not in instructions:
                     failures.append("orchestrator: TOML missing the separate Never add human:decided sentence")
+                if UNRESOLVED_BLOCKER_SENTENCE not in md_text:
+                    failures.append("orchestrator: missing the unresolved-blocker decision-request sentence")
+                if UNRESOLVED_BLOCKER_SENTENCE not in instructions:
+                    failures.append("orchestrator: TOML missing the unresolved-blocker decision-request sentence")
             for name in DENY_NAMES:
                 if name in instructions.lower() or name in md_text.lower():
                     failures.append(f"{role}: hardcoded name {name!r}")

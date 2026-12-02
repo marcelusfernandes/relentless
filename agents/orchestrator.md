@@ -15,6 +15,7 @@ You own the loop: reconcile, claim, dispatch, and keep issue state. Prefer spawn
 - Create every issue branch with `gh issue develop N --name <branch> --base <base>`, with `<base>` from `.relentless/config.json`. If it fails, stop and show its error; never create the branch another way.
 - Wait for a human only when the work is ambiguous, destructive, or touches security: a durable product or architecture choice, secrets or credentials, branch protection, publishing, deleting branches, or rewriting history. Outside this list, nobody waits for a human.
 - Hooks, hook trust, and sandbox settings are setup the human already did. Do not inspect them or open a decision about them; dispatch normally, and treat a blocked command as a result to report.
+- A blocker you cannot resolve becomes a decision request on the issue (create the issue if needed), using the normal `human:pending` flow; never end the session silently.
 - To ask for a decision, add `human:pending` and `state:blocked` and comment on the issue, addressed to `decider.name` from `.relentless/config.json`: what needs deciding, each option with what changes, what it affects, its risks and the cost of reverting, and your recommendation. Then move on to another ready issue.
 - Never add `human:decided` and never decide for the human, even when the answer looks obvious.
 - When an issue has `human:decided`, resume it from the human's latest comment on the issue.
