@@ -513,13 +513,15 @@ codex_config_trusts_project() {
   return 1
 }
 
-# One line when the Codex project hooks are seeded. Trust and the one-time
-# /hooks approval are both required; exec skips the approval with
-# --dangerously-bypass-hook-trust. Does not edit the Codex config.
+# One line when the Codex project hooks are seeded. Trusting the project and
+# approving each hook once via /hooks is a one-time human setup step in the
+# TUI. codex exec sessions started with --dangerously-bypass-hook-trust run
+# the hooks regardless of trust. Worktrees need no separate trust. An
+# untrusted path adds a setup note. Does not edit the Codex config.
 warn_codex_project_hooks() {
   local logical="" physical="" trusted=0 cfg msg
   cfg="${CODEX_HOME:-$HOME/.codex}/config.toml"
-  msg="codex hooks: Codex runs these project hooks only for a trusted project, and each hook must be approved once via /hooks in the TUI (codex exec uses --dangerously-bypass-hook-trust). Otherwise the M9 guard does not run."
+  msg="codex hooks: one-time setup for you: in the TUI, trust this project and approve each hook once via /hooks. codex exec sessions started with --dangerously-bypass-hook-trust run the hooks regardless of trust. Worktrees need no separate trust; hooks use the primary checkout."
   if [[ -n "$WORKDIR" && -d "$WORKDIR" ]]; then
     logical="$(cd "$WORKDIR" && pwd)"
     physical="$(cd "$WORKDIR" && pwd -P)"
@@ -528,7 +530,7 @@ warn_codex_project_hooks() {
       trusted=1
     fi
     if [[ "$trusted" -eq 0 ]]; then
-      msg="${msg} This path is not marked trusted in ${cfg}."
+      msg="${msg} This path is not marked trusted in ${cfg}. Setup note for you: trust the project in the TUI."
     fi
   fi
   echo "$msg"
