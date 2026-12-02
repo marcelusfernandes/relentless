@@ -190,7 +190,7 @@ bash tests/hooks/test-githooks.sh
 python3 tests/agents/test-codex-agent-briefs.py
 ```
 
-CI runs the same scripts (`.github/workflows/ci.yml`). Codex has no Claude hooks, so `.codex/agents/*.toml` `developer_instructions` carry each `agents/*.md` brief. The Python check fails if a TOML drops a normative rule from its brief.
+CI runs the same scripts (`.github/workflows/ci.yml`). Codex (0.165) does not run plugin-bundled hooks. Setup seeds `.codex/hooks.json`, which runs the same Bash guards in a trusted project, and `.codex/agents/*.toml` `developer_instructions` carry each `agents/*.md` brief. The Python check fails if a TOML drops a normative rule from its brief.
 
 ## After setup
 

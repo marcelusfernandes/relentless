@@ -571,6 +571,30 @@ if [[ "$HARNESS" == "codex" || "$HARNESS" == "both" ]]; then
     echo "retire: .codex/config.toml legacy marketplace pin"
   }
   retire_legacy_codex_pin
+
+  # codex-cli 0.165 does not run plugin-bundled hooks (hooks/hooks.json via the
+  # plugin manifest). A trusted project's .codex/hooks.json does run, so seed one
+  # that calls the plugin's guard scripts through a small shim. Both files carry
+  # relentless:owned and are refreshed like the agent TOMLs.
+  seed_or_refresh_owned() {
+    local src="$1" rel="$2"
+    if [[ -n "$WORKDIR" && -e "${WORKDIR}/${rel}" ]]; then
+      refresh_owned "$src" "$rel"
+    else
+      seed_copy "$src" "$rel"
+    fi
+  }
+  # The guards key on the worktree marker and the review flow, so they are
+  # seeded only when layers.worktrees or layers.review is on. A marked copy
+  # that is already there is refreshed either way.
+  if layer_on worktrees || layer_on review; then
+    seed_or_refresh_owned "${SCRIPT_DIR}/../templates/codex/hooks.json" ".codex/hooks.json"
+    seed_or_refresh_owned "${SCRIPT_DIR}/../templates/codex/codex-hook.sh" ".relentless/codex-hook.sh"
+  else
+    [[ -n "$WORKDIR" && -e "${WORKDIR}/.codex/hooks.json" ]] && refresh_owned "${SCRIPT_DIR}/../templates/codex/hooks.json" ".codex/hooks.json"
+    [[ -n "$WORKDIR" && -e "${WORKDIR}/.relentless/codex-hook.sh" ]] && refresh_owned "${SCRIPT_DIR}/../templates/codex/codex-hook.sh" ".relentless/codex-hook.sh"
+    echo "seed skip (layers.worktrees and layers.review are not true): .codex/hooks.json"
+  fi
 else
   echo "seed skip (--harness claude): .codex/agents/*.toml"
 fi

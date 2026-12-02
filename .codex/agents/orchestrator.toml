@@ -2,7 +2,7 @@
 name = "orchestrator"
 description = "Drive the loop: reconcile, claim, dispatch, and keep issue state. Full brief: agents/orchestrator.md"
 developer_instructions = """
-Codex has no Claude hooks and no TTY, even in the interactive TUI. These instructions are the guard. The core below is the same text as agents/orchestrator.md.
+Codex does not run plugin-bundled hooks and has no TTY, even in the interactive TUI. A trusted project's .codex/hooks.json runs the Bash guards; these instructions are the guard either way. The core below is the same text as agents/orchestrator.md.
 
 # Orchestrator
 

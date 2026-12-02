@@ -8,7 +8,7 @@ Recommended orchestrator model: Codex sol 6.1 or astra; Claude Opus or Fable. Th
 
 ## Codex CLI
 
-Codex has no Claude PreToolUse hooks, and commands have no TTY even in the interactive TUI. The guard is `.codex/agents/<role>.toml` `developer_instructions`, derived from `agents/<role>.md` (worktree, stop at `state:review`, no commit or push on main, read-only reviewer, QA and documenter limits, and the decision rules). `tests/agents/test-codex-agent-briefs.py` fails if a TOML drops a normative line from its brief.
+Codex commands have no TTY, even in the interactive TUI. codex-cli 0.165 does not run plugin-bundled hooks: the plugin manifest lists `hooks/hooks.json`, but a live probe (worktree marker present, `gh pr merge` on a missing PR) reached GitHub with no hook call. Codex does run a trusted project's `.codex/hooks.json`, so for `--harness codex|both`, when `layers.worktrees` or `layers.review` is on, bootstrap seeds `.codex/hooks.json` plus `.relentless/codex-hook.sh`, which run the plugin's `pretool-gh-workflow.sh` and `pretool-reviewer-isolation.sh` (Bash only; there is no Codex equivalent of the Edit/Write worktree guard or the `/decide` prompt hook). Those hooks load only when the project is trusted and the hook definitions are trusted (`/hooks` in the TUI) or the run passes `--dangerously-bypass-hook-trust`. Untrusted, nothing blocks. The other guard, always on, is `.codex/agents/<role>.toml` `developer_instructions`, derived from `agents/<role>.md` (worktree, stop at `state:review`, no commit or push on main, read-only reviewer, QA and documenter limits, and the decision rules). `tests/agents/test-codex-agent-briefs.py` fails if a TOML drops a normative line from its brief.
 
 ### Implementer / orchestrator (needs git + gh)
 ```bash
@@ -18,7 +18,7 @@ codex exec \
   -C /path/to/workdir \
   < implementer-prompt.md
 ```
-Export `RELENTLESS_ROLE=implementer`. The implementer TOML forbids `review:approved`, `merge-if-ready`, and `apply-review-verdict`. Codex loads the same `hooks/hooks.json` as Claude through the plugin manifest.
+Export `RELENTLESS_ROLE=implementer`. The implementer TOML forbids `review:approved`, `merge-if-ready`, and `apply-review-verdict`. In a trusted project the seeded `.codex/hooks.json` runs the same guard scripts as Claude's plugin hooks; the plugin manifest's `hooks/hooks.json` is not run by codex-cli 0.165.
 
 Prefer **Write / apply_patch** over huge `cat > file <<'EOF'` heredocs inside nested sessions — Codex shell classifiers can false-positive on heredoc bodies that look like dangerous commands.
 
