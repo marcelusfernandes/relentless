@@ -103,15 +103,21 @@ for mode in on off; do
     >"$TMP/boot-$mode.log" 2>&1 || true  # intentional: the log is checked below
   if [[ "$mode" == on ]]; then
     if [[ -f "$c/.codex/hooks.json" && -x "$c/.relentless/codex-hook.sh" ]]; then ok; else bad "bootstrap layers.worktrees=true did not seed the Codex hooks"; fi
-    if grep -q 'approved once via /hooks' "$TMP/boot-$mode.log" \
-      && grep -q 'not marked trusted' "$TMP/boot-$mode.log"; then
+    if grep -q 'one-time setup for you' "$TMP/boot-$mode.log" \
+      && grep -q 'approve each hook once via /hooks' "$TMP/boot-$mode.log" \
+      && grep -q 'regardless of trust' "$TMP/boot-$mode.log" \
+      && grep -q 'primary checkout' "$TMP/boot-$mode.log" \
+      && grep -q 'not marked trusted' "$TMP/boot-$mode.log" \
+      && grep -q 'Setup note for you' "$TMP/boot-$mode.log" \
+      && ! grep -q 'guard does not run' "$TMP/boot-$mode.log"; then
       ok
     else
-      bad "bootstrap seed did not warn that untrusted projects skip the M9 guard"
+      bad "bootstrap seed warning is not a one-time human setup note"
     fi
   else
     if [[ ! -e "$c/.codex/hooks.json" && ! -e "$c/.relentless/codex-hook.sh" ]]; then ok; else bad "bootstrap layers off seeded the Codex hooks"; fi
-    if grep -q 'approved once via /hooks' "$TMP/boot-$mode.log"; then
+    if grep -q 'one-time setup for you' "$TMP/boot-$mode.log" \
+      || grep -q 'not marked trusted' "$TMP/boot-$mode.log"; then
       bad "bootstrap layers off printed the Codex hook trust warning"
     else
       ok
@@ -132,8 +138,13 @@ EOF
 CODEX_HOME="$TMP/codex-trusted" PATH="$TMP/bin:$PATH" bash "$ROOT/core/scripts/bootstrap.sh" \
   --repo o/n --workdir "$TMP/consumer-on" --harness both --apply \
   >"$TMP/boot-trusted.log" 2>&1 || true  # intentional: the log is checked below
-if grep -q 'approved once via /hooks' "$TMP/boot-trusted.log" \
-  && ! grep -q 'not marked trusted' "$TMP/boot-trusted.log"; then
+if grep -q 'one-time setup for you' "$TMP/boot-trusted.log" \
+  && grep -q 'approve each hook once via /hooks' "$TMP/boot-trusted.log" \
+  && grep -q 'regardless of trust' "$TMP/boot-trusted.log" \
+  && grep -q 'primary checkout' "$TMP/boot-trusted.log" \
+  && ! grep -q 'not marked trusted' "$TMP/boot-trusted.log" \
+  && ! grep -q 'Setup note for you' "$TMP/boot-trusted.log" \
+  && ! grep -q 'guard does not run' "$TMP/boot-trusted.log"; then
   ok
 else
   bad "bootstrap trusted project warning was wrong"
