@@ -90,9 +90,13 @@ CORE_ROLES = ("orchestrator", "implementer")
 HUMAN_DECIDED_SENTENCE = (
     "Never add `human:decided` and never decide for the human, even when the answer looks obvious."
 )
-CANNOT_GO_ON_SENTENCE = (
-    "If you cannot go on with an issue, ask for a decision on it as above, "
-    "creating the issue first if there is none. Never stop without saying why on GitHub."
+ANYTHING_STOPS_SENTENCE = (
+    "If anything stops you, including a rule in the repo's own docs and before any issue exists, "
+    "ask for a decision as above on the issue it blocks; if there is none, create one for it first. "
+    "Never end your turn with a question or a stop only in chat: the decider reads GitHub."
+)
+RETIRED_CANNOT_GO_ON_SENTENCE = (
+    "If you cannot go on with an issue, ask for a decision on it as above"
 )
 RETIRED_BLOCKER_SENTENCE = (
     "A blocker you cannot resolve becomes a decision request on the issue"
@@ -297,10 +301,12 @@ def main() -> int:
                     failures.append("orchestrator: missing the separate Never add human:decided sentence")
                 if HUMAN_DECIDED_SENTENCE not in instructions:
                     failures.append("orchestrator: TOML missing the separate Never add human:decided sentence")
-                if CANNOT_GO_ON_SENTENCE not in md_text:
-                    failures.append("orchestrator: missing the cannot-go-on decision sentence")
-                if CANNOT_GO_ON_SENTENCE not in instructions:
-                    failures.append("orchestrator: TOML missing the cannot-go-on decision sentence")
+                if ANYTHING_STOPS_SENTENCE not in md_text:
+                    failures.append("orchestrator: missing the anything-stops decision sentence")
+                if ANYTHING_STOPS_SENTENCE not in instructions:
+                    failures.append("orchestrator: TOML missing the anything-stops decision sentence")
+                if RETIRED_CANNOT_GO_ON_SENTENCE in md_text or RETIRED_CANNOT_GO_ON_SENTENCE in instructions:
+                    failures.append("orchestrator: retired cannot-go-on sentence is still in a brief")
                 if RETIRED_BLOCKER_SENTENCE in md_text or RETIRED_BLOCKER_SENTENCE in instructions:
                     failures.append("orchestrator: retired blocker sentence is still in a brief")
             for name in DENY_NAMES:
