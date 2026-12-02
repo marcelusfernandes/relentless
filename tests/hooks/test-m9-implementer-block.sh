@@ -13,9 +13,12 @@
 # - Codex can inherit RELENTLESS_ROLE=orchestrator from the parent. That role
 #   must not skip the marker when the cwd or the cd target is the worktree.
 #   The same role on the main checkout can still merge.
-# pushd, bash -c, a subshell `(...)`, `export ... || true;`, `declare -x`,
-# `FOO=a\ b`, and `gh pr merge -R` with no cd are out of scope.
-# An inline assignment is the role for the whole line (`RELENTLESS_ROLE=implementer cmd; gh pr merge` blocks).
+# The command-string scan is a linear grep, not a shell parser. Any `cd <dir>`
+# or RELENTLESS_WORKTREE=<dir> anywhere in the command counts, and any
+# RELENTLESS_ROLE=implementer assignment counts for the whole line
+# (`RELENTLESS_ROLE=implementer cmd; gh pr merge` blocks: fail closed).
+# pushd, bash -c with a nested quoted script, and `gh pr merge -R` with no cd
+# and no implementer signal are out of scope.
 #
 # Live miss (leading export / assignment; Bash cwd stays on the main checkout):
 # - `export RELENTLESS_ROLE=implementer …; cd <wt> && gh pr merge` must exit 2
@@ -259,6 +262,30 @@ else
     bad "M9 50KB orchestrator took ${orch_ms}ms, want < 2000"
   fi
   printf 'timing 50KB implementer=%sms orchestrator=%sms\n' "$impl_ms" "$orch_ms"
+fi
+
+# Review of PR #32: concatenated or escaped values must not hide a later cd,
+# a cd later in the command counts, and an escaped-quote payload stays fast.
+expect_rc rv-concat-quote "$TMP/primary" "$claude_env" \
+  "export FOO=\"a\"b; cd ${TMP}/wt && gh pr merge 1" 2 1
+expect_rc rv-escaped-space "$TMP/primary" "$claude_env" \
+  "export FOO=a\\ b; cd ${TMP}/wt && gh pr merge 1" 2 1
+expect_rc rv-later-cd "$TMP/primary" "$claude_env" \
+  "echo hi; cd ${TMP}/wt && gh pr merge 1" 2 1
+expect_rc rv-subshell-cd "$TMP/primary" "$claude_env" \
+  "(cd ${TMP}/wt && gh pr merge 1)" 2 1
+expect_rc rv-inline-role-other-cmd "$TMP/primary" "$claude_env" \
+  "RELENTLESS_ROLE=implementer echo ok; gh pr merge 1" 2 1
+expect_rc rv-cd-primary-main "$TMP/primary" "$claude_env" \
+  "cd ${TMP}/primary && gh pr merge 1" 0 0
+if command -v python3 >/dev/null 2>&1; then
+  esc_pad="$(python3 -c 'print("\\\"" * 12000, end="")')"
+  t0="$(python3 -c 'import time; print(int(time.time()*1000))')"
+  expect_rc rv-escaped-quotes-main "$TMP/primary" "$claude_env" \
+    "export FOO=\"${esc_pad}\"; gh pr merge 1" 0 0
+  t1="$(python3 -c 'import time; print(int(time.time()*1000))')"
+  if [[ $((t1 - t0)) -lt 2000 ]]; then ok; else bad "M9 escaped-quote payload took $((t1 - t0))ms, want < 2000"; fi
+  printf 'timing 24KB escaped quotes=%sms\n' "$((t1 - t0))"
 fi
 
 echo "pass=$PASS fail=$FAIL"
