@@ -102,10 +102,11 @@ RETIRED_BLOCKER_SENTENCE = (
     "A blocker you cannot resolve becomes a decision request on the issue"
 )
 TRIAGE_LINES = (
-    "- Triage each ready issue before claiming it or creating a branch:",
+    "- Triage each ready issue before claiming it or creating a branch, checking these routes in order:",
+    "  - Respond without code: pure question, duplicate, already shipped, or non-actionable with no code change — comment with the answer and evidence without creating a branch or PR, then move it out of `state:todo`: close with `state:done` when unambiguous, otherwise add `human:pending` and `state:blocked`.",
+    "  - Spec or decompose (`planner`): too large for one PR (an epic), incomplete or ambiguous acceptance criteria, or a durable product/architecture fork needing decomposition or a proposed ADR — dispatch `planner` first without claiming code work or creating a branch; then apply the planner's result on the original issue: continue on the created sub-issues, or add `human:pending` and `state:blocked` for a proposed ADR or fork, or when the planner created no sub-issues and no ADR.",
+    "  - An `epic` issue that already has sub-issues is never re-triaged; only track it until `close-epic.sh` closes it.",
     "  - Implement directly (`implementer`): clear scope for one PR, no durable product or architecture fork, and outside the human-wait list below — claim, create the branch, and dispatch `implementer`.",
-    "  - Spec or decompose (`planner`): too large for one PR (an epic), incomplete or ambiguous acceptance criteria, or a durable product/architecture fork needing decomposition or a proposed ADR — dispatch `planner` first without claiming code work or creating a branch; then apply the planner's result on the original issue (`human:pending` and `state:blocked` for a proposed ADR or fork, or continue on the created sub-issues without re-triaging the epic).",
-    "  - Respond without code: pure question, duplicate, already shipped, or non-actionable with no code change — comment with the answer and evidence without creating a branch or PR, then leave `state:todo` by closing with `state:done` when unambiguous, or adding `human:pending` and `state:blocked` when closing is ambiguous.",
 )
 STOPWORDS = {
     "about", "after", "again", "agent", "agents", "allow", "allows", "along",
@@ -320,10 +321,11 @@ def main() -> int:
                         failures.append(f"orchestrator: missing triage line: {triage_line}")
                     if triage_line not in instructions:
                         failures.append(f"orchestrator: TOML missing triage line: {triage_line}")
-                triage_pos = md_text.find(TRIAGE_LINES[0])
-                claim_pos = md_text.find("- Claim:")
-                if triage_pos != -1 and claim_pos != -1 and triage_pos > claim_pos:
-                    failures.append("orchestrator: triage rule must appear before Claim")
+                for label, text in (("md", md_text), ("TOML", instructions)):
+                    triage_pos = text.find(TRIAGE_LINES[0])
+                    claim_pos = text.find("- Claim:")
+                    if triage_pos != -1 and claim_pos != -1 and triage_pos > claim_pos:
+                        failures.append(f"orchestrator: {label} triage rule must appear before Claim")
             for name in DENY_NAMES:
                 if name in instructions.lower() or name in md_text.lower():
                     failures.append(f"{role}: hardcoded name {name!r}")
