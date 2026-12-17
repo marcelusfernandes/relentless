@@ -87,7 +87,7 @@ After isolated review returns `approved` and `apply-review-verdict.sh … --verd
 ```bash
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
 ```
-- `merge:auto` (or config default auto): wait CI green on head SHA → **retarget open PRs stacked on the head branch** → `gh pr merge` with the method the repo allows (delete branch only if no dependents remain) → `state:done` → close issue.
+- `merge:auto` (or config default auto): wait CI green on head SHA → **retarget open PRs stacked on the head branch** → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows (delete branch only if no dependents remain) → `state:done` → close issue. Do not merge without `--match-head-commit`. The script refuses while `human:pending` is open. A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), at most twice, then QA (when enabled) and review run again.
 - `merge:human`: post 🤖 ready-to-merge and **do not** merge.
 
 ## Plugin script path

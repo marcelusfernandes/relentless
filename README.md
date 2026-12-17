@@ -125,7 +125,7 @@ Optional layers run only when that switch is true. Each layer's text is `agents/
 
 - `layers.qa` — QA before review
 - `layers.review` — isolated reviewer, then a verdict
-- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green head SHA the agent may merge. With `merge:human` it posts ready-to-merge and waits.
+- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green reviewed head SHA the agent may merge, pinned with `--match-head-commit`, and it will not merge while `human:pending` is open. A behind or conflicting branch is updated by merging the base into it (never rebase, never force-push), at most twice, then QA (when that layer is on) and review run again. With `merge:human` it posts ready-to-merge and waits.
 
 You step in for **human gates**. The orchestrator posts the question on the issue (`human:pending` and `state:blocked`) and moves on. It does not end the turn with that question only in chat.
 
