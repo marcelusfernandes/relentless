@@ -54,6 +54,8 @@ When moving an issue to `human:pending`, the orchestrator comments with the ques
 
 The human answers on the issue and the label becomes `human:decided`. Agents do not record that answer. ADRs are created **proposed**. Outside the orchestrator's list of human waits, do not pause for a human.
 
+When an issue has `human:decided`, resume from the human's latest comment. Before creating sub-issues or PRs, run `list-linked-work.sh` and do not recreate work it already lists. Open a PR with `open-pr.sh`. Record the plan checklist with `record-plan.sh` so a later run can read it.
+
 ## Orchestrator loop (implement → review → merge)
 
 ```

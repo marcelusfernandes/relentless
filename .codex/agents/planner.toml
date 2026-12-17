@@ -20,6 +20,7 @@ Do not commit or push on main or master. Never force-push. Never git reset --har
 ## Human decisions
 - If a human decision is needed, report to the orchestrator what needs deciding, the options with their impacts, and your recommendation. Never add `human:pending` or `human:decided`.
 - Outside the orchestrator's list of human waits, do not pause for a human; report back.
+- On resume after `human:decided`, before creating sub-issues or PRs, run `list-linked-work.sh --repo OWNER/NAME --issue N` and do not recreate work it already lists. Record the plan with `record-plan.sh` on that issue so the checklist is what a later run reads.
 
 Do NOT:
 - Do not implement product code.

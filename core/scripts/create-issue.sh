@@ -85,11 +85,24 @@ for l in "${LABELS[@]}"; do
   LABEL_ARGS+=(--label "$l")
 done
 
+# A resumed run must not open a second sub-issue with the same title.
+if [[ -n "$PARENT" ]]; then
+  [[ "$PARENT" =~ ^[0-9]+$ ]] || { echo "error: --parent must be an issue number" >&2; exit 2; }
+  subs="$(gh api "repos/${REPO}/issues/${PARENT}/sub_issues?per_page=100")"
+  existing_url="$(printf '%s' "$subs" | jq -r --arg t "$TITLE" '
+    [ .[] | select(.title == $t) ] | sort_by(.number) | (.[0].html_url) // empty
+  ')"
+  if [[ -n "$existing_url" && "$existing_url" != "null" ]]; then
+    echo "$existing_url"
+    echo "existing: #$(basename "$existing_url") sub-issue of #${PARENT}"
+    exit 0
+  fi
+fi
+
 URL="$(gh issue create --repo "$REPO" --title "$TITLE" --body-file "$BODY_FILE" ${MS_ARGS[@]+"${MS_ARGS[@]}"} "${LABEL_ARGS[@]}")"
 echo "$URL"
 
 NUM="$(basename "$URL")"
 if [[ -n "$PARENT" ]]; then
-  [[ "$PARENT" =~ ^[0-9]+$ ]] || { echo "error: --parent must be an issue number" >&2; exit 2; }
   "${SCRIPT_DIR}/add-sub-issue.sh" --repo "$REPO" --parent "$PARENT" --child "$NUM"
 fi

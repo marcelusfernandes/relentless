@@ -16,6 +16,7 @@ jobs:
           bash tests/hooks/test-githooks.sh
           bash tests/scripts/test-wait-ci.sh
           bash tests/scripts/test-review-verdict.sh
+          bash tests/scripts/test-resume-linked-work.sh
           python3 tests/agents/test-codex-agent-briefs.py
           bash tests/scripts/test-bootstrap-upgrade.sh
           bash tests/scripts/test-portability.sh
@@ -66,6 +67,7 @@ jobs:
           bash tests/hooks/test-githooks.sh
           bash tests/scripts/test-wait-ci.sh
           bash tests/scripts/test-review-verdict.sh
+          bash tests/scripts/test-resume-linked-work.sh
           python3 tests/agents/test-codex-agent-briefs.py
           bash tests/scripts/test-bootstrap-upgrade.sh
           bash tests/scripts/test-portability.sh
@@ -110,6 +112,7 @@ jobs:
           /bin/bash tests/hooks/test-githooks.sh
           /bin/bash tests/scripts/test-wait-ci.sh
           /bin/bash tests/scripts/test-review-verdict.sh
+          /bin/bash tests/scripts/test-resume-linked-work.sh
           python3 tests/agents/test-codex-agent-briefs.py
           /bin/bash tests/scripts/test-bootstrap-upgrade.sh
           /bin/bash tests/scripts/test-portability.sh

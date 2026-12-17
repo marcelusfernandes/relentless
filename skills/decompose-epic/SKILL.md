@@ -24,6 +24,8 @@ Apollo-style **issue-mãe** first; lohra-ts native `sub_issues` for children. En
 
 Never create leaf issues in a milestone before the epic parent exists (guards fail).
 
+On resume after `human:decided`, run `list-linked-work.sh --repo OWNER/NAME --issue N` before creating sub-issues or PRs and do not recreate work it already lists. Record the checklist with `record-plan.sh` on the parent issue so a later run can read it.
+
 ## Commands
 
 ```bash
