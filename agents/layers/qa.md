@@ -3,6 +3,7 @@
 
 ## Orchestrator
 - When the implementer reports ready, spawn a separate `qa` agent with the issue and its context, never the implementer's report. Put its report in the PR body with `fill-qa-section.sh`, then continue.
+- Review does not start until that result is in the PR body and it passes.
 
 ## Implementer
 - Never run or write QA; the orchestrator owns it.

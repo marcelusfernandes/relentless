@@ -6,6 +6,7 @@ This layer works only with `layers.review` also true. If review is off, ignore t
 ## Orchestrator
 - Wait for CI in the foreground with `wait-ci.sh`; run it again while it reports pending. Do not background it or use `gh run watch`. Exit 0 is green, 1 a real failure, 3 pending, 4 CI unavailable (quota).
 - CI red log: on a real failure (exit 1), read the failed job log and comment on the issue with the failing step, a short log tail, and the likely cause before resuming the implementer.
+- Before resuming the implementer on a real CI failure, run `record-ci-fix-pass.sh`. When the fix-pass limit is past, it asks for a decision; do not start another pass.
 - If no test step ran (startup_failure, billing, spending limit, or minutes exhausted), it is not a code failure: do not change code and do not retry CI. Run `merge-if-ready.sh`, which runs the checks on the PR head and decides.
 - Pin approval to SHA: before `merge-if-ready.sh`, compare the PR head SHA (`headRefOid`) with the SHA on the latest `relentless:review-verdict`. If the head changed or the verdict has no SHA, remove `review:approved` and run the review again.
 - On `approved` with `merge:auto`, run `merge-if-ready.sh` (add `--cleanup-worktree` when the worktree is known), then set `state:done`.
