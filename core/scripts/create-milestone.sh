@@ -3,6 +3,8 @@
 # Usage:
 #   create-milestone.sh --repo OWNER/NAME --title TEXT --outcome TEXT --exit-criterion TEXT \
 #     [--deliverable TEXT] [--validates-with TEXT] [--depends-on TEXT] [--due YYYY-MM-DD] [--out-of-scope TEXT]
+#
+# A milestone with the same title (open or closed) is returned with existing=true.
 set -euo pipefail
 
 REPO="" TITLE="" OUTCOME="" EXIT_CRITERION="" DUE="" OUT_OF_SCOPE=""
@@ -14,6 +16,7 @@ Usage: $(basename "$0") --repo OWNER/NAME --title TEXT --outcome TEXT --exit-cri
   [--deliverable TEXT] [--validates-with TEXT] [--depends-on TEXT] [--due YYYY-MM-DD] [--out-of-scope TEXT]
 
 Title rule: "Theme: subtitle" (e.g. "Auth: user can sign in"). Prefer product outcomes over chore buckets.
+An existing milestone with this exact title is reused (existing=true).
 After creating the milestone, the planner MUST create-epic.sh (understanding parent) BEFORE sub-issues.
 USAGE
 }
@@ -63,6 +66,54 @@ ${EXIT_CRITERION}
 ${OUT_OF_SCOPE:-- (none listed)}
 DESC
 )
+
+# Exact title match, open or closed. Lowest number wins if several share it.
+existing_num=""
+existing_url=""
+page=1
+while true; do
+  raw="$(gh api "repos/${REPO}/milestones?state=all&per_page=100&page=${page}")"
+  count="$(printf '%s' "$raw" | jq 'length')"
+  if [[ "$count" -eq 0 ]]; then
+    break
+  fi
+  list="$(mktemp)"
+  if ! printf '%s' "$raw" | jq -c '.[]' >"$list"; then
+    rm -f "$list"
+    echo "error: could not read milestones" >&2
+    exit 1
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    found_title="$(printf '%s' "$line" | jq -r '.title')"
+    [[ "$found_title" == "$TITLE" ]] || continue
+    found_num="$(printf '%s' "$line" | jq -r '.number')"
+    found_url="$(printf '%s' "$line" | jq -r '.html_url // empty')"
+    [[ "$found_num" =~ ^[0-9]+$ ]] || continue
+    if [[ -z "$existing_num" ]] || [[ "$found_num" -lt "$existing_num" ]]; then
+      existing_num="$found_num"
+      existing_url="$found_url"
+    fi
+  done <"$list"
+  rm -f "$list"
+  if [[ "$count" -lt 100 ]]; then
+    break
+  fi
+  page=$((page + 1))
+  if [[ "$page" -gt 20 ]]; then
+    echo "error: milestone list exceeded 20 pages" >&2
+    exit 1
+  fi
+done
+if [[ -n "$existing_num" ]]; then
+  if [[ -z "$existing_url" || "$existing_url" == "null" ]]; then
+    existing_url="https://github.com/${REPO}/milestone/${existing_num}"
+  fi
+  printf 'milestone #%s: %s\n' "$existing_num" "$existing_url"
+  printf 'existing=true\n'
+  echo "next: create-epic.sh --repo ${REPO} --milestone \"${TITLE}\" --title \"…\" --outcome \"…\" --exit-criterion \"…\"" >&2
+  exit 0
+fi
 
 ARGS=(--method POST "repos/${REPO}/milestones" -f "title=${TITLE}" -f "description=${DESC}" -f state=open)
 if [[ -n "$DUE" ]]; then

@@ -125,7 +125,7 @@ Optional layers run only when that switch is true. Each layer's text is `agents/
 
 - `layers.qa` — QA before review
 - `layers.review` — isolated reviewer, then a verdict
-- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green head SHA the agent may merge. With `merge:human` it posts ready-to-merge and waits.
+- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green reviewed head SHA the agent may merge, pinned with `--match-head-commit`, and it will not merge while `human:pending` is open. A behind or conflicting branch is updated by merging the base into it (never rebase, never force-push), at most twice, then QA (when that layer is on) and review run again. With `merge:human` it posts ready-to-merge and waits.
 
 You step in for **human gates**. The orchestrator posts the question on the issue (`human:pending` and `state:blocked`) and moves on. It does not end the turn with that question only in chat.
 
@@ -256,6 +256,8 @@ Ask the agent for a product outcome (see [Getting started → First product requ
 ```
 
 Implement → **stop at `state:review`**. QA, review, and merge run only when those layers are on. A `merge:auto` label does nothing while `layers.merge` is off.
+
+After `human:decided`, resume from the latest human comment. `list-linked-work.sh` prints sub-issues, linked pull requests, and the plan checklist recorded by `record-plan.sh`. `create-issue.sh --parent` returns a sub-issue that already has the same title. `open-pr.sh` returns the open pull request for that issue, and a branch named `<type>/<n>-<slug>` includes `Closes #n`.
 
 Harness profiles: **`docs/harness-profiles.md`**. Plan / backlog: **`docs/PLAN.md`**.
 

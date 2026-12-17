@@ -6,6 +6,14 @@
 # No SHA refuses the merge (older approvals are not kept). A different SHA drops review:approved.
 # human: post 🤖 ready-to-merge and exit 0 without merging.
 #
+# Refuses while human:pending is open on the issue, the PR, or a linked issue.
+# gh pr merge always passes --match-head-commit with that reviewed head SHA.
+# A behind or conflicting head is updated by merging the base into the PR
+# branch (GitHub update-branch). Never rebase that branch and never force-push.
+# At most 2 such rounds. After a round, QA (when that layer is on) and review
+# must run again on the new head. Still behind or conflicting after 2 rounds:
+# ask for a decision and do not merge.
+#
 # Before either of those, refuses (exit 1, no merge) unless the PR
 # body has exactly one ADRs: line:
 #   ADRs: docs/decisions/adr/NNNN-slug.md[, …]   (each path must exist at the PR head)
@@ -33,6 +41,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 REPO="" PR="" ISSUE="" CONFIG="" DRY=0 CLEANUP_WT=""
+# Cap on merging the base into the pull request branch. Not a retry of the merge.
+BRANCH_UPDATE_LIMIT=2
+PR_COMMENTS=""
+REVIEW_VERDICT_AT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo) REPO="${2:-}"; shift 2 ;;
@@ -73,12 +85,17 @@ MODE="$(resolve_merge_mode "$REPO" "$ISSUE" "$CONFIG")"
 echo "merge mode: $MODE (issue #$ISSUE, PR #$PR)"
 
 LABELS="$(gh api "repos/${REPO}/issues/${ISSUE}" --jq '[.labels[].name] | join("\n")')"
+# The label is the unanswered request. Issue text cannot clear it.
+if printf '%s\n' "$LABELS" | grep -Fxq "human:pending"; then
+  echo "error: refusing merge: unanswered human:pending is open on issue #${ISSUE}." >&2
+  exit 1
+fi
 if ! echo "$LABELS" | grep -Fxq "review:approved"; then
   echo "error: issue #$ISSUE missing review:approved — run isolated reviewer first" >&2
   exit 1
 fi
 
-PR_JSON="$(gh pr view "$PR" --repo "$REPO" --json headRefOid,headRefName,baseRefName,state)"
+PR_JSON="$(gh pr view "$PR" --repo "$REPO" --json headRefOid,headRefName,baseRefName,state,mergeable,mergeStateStatus,labels,closingIssuesReferences)"
 HEAD_SHA="$(jq -r .headRefOid <<<"$PR_JSON")"
 HEAD_REF="$(jq -r .headRefName <<<"$PR_JSON")"
 BASE_REF="$(jq -r .baseRefName <<<"$PR_JSON")"
@@ -295,14 +312,33 @@ drop_review_approved() {
   exit 1
 }
 
-check_reviewed_head_sha() {
-  local json="" rc=0 verdict_body="" sha="" sha_re=""
+load_pr_comments() {
+  local json="" rc=0
   set +e
   # intentional: stderr is replaced by the refusal below when comments cannot be read
   json="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" 2>/dev/null)"
   rc=$?
   set -e
   if [[ $rc -ne 0 || -z "$json" ]]; then
+    echo "error: could not read review verdict comments on PR #${PR}. Refusing merge. Run a fresh review." >&2
+    exit 1
+  fi
+  set +e
+  # intentional: a comments payload that is not a JSON array is a refused merge below
+  printf '%s' "$json" | jq -e 'type == "array"' >/dev/null 2>&1
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    echo "error: could not read review verdict comments on PR #${PR}. Refusing merge. Run a fresh review." >&2
+    exit 1
+  fi
+  PR_COMMENTS="$json"
+}
+
+check_reviewed_head_sha() {
+  local json="" rc=0 verdict_body="" sha="" sha_re=""
+  json="${PR_COMMENTS:-}"
+  if [[ -z "$json" ]]; then
     echo "error: could not read review verdict comments on PR #${PR}. Refusing merge. Run a fresh review." >&2
     exit 1
   fi
@@ -315,6 +351,7 @@ check_reviewed_head_sha() {
     echo "error: could not read review verdict comments on PR #${PR}. Refusing merge. Run a fresh review." >&2
     exit 1
   fi
+  REVIEW_VERDICT_AT="$(printf '%s' "$json" | jq -r '[.[] | select((.body // "") | contains("relentless:review-verdict"))] | sort_by(.created_at // "") | last | .created_at // empty')"
   if [[ -z "$verdict_body" ]]; then
     drop_review_approved "PR #${PR} has no review verdict comment with a reviewed SHA. Run a fresh review."
   fi
@@ -332,9 +369,221 @@ check_reviewed_head_sha() {
   fi
 }
 
+# PR labels come from the view payload. A missing labels key is not a pending
+# label (older stubs omit it). Real gh returns the array because we request it.
+assert_no_pending_on_pr_or_linked() {
+  local names="" num="" labels="" rc=0
+  names="$(jq -r 'if (.labels | type) == "array" then (.labels[]? | if type == "object" then .name // empty else . end) else empty end' <<<"$PR_JSON")"
+  if printf '%s\n' "$names" | grep -Fxq "human:pending"; then
+    echo "error: refusing merge: unanswered human:pending is open on PR #${PR}." >&2
+    exit 1
+  fi
+  while IFS= read -r num; do
+    [[ "$num" =~ ^[0-9]+$ ]] || continue
+    [[ "$num" == "$ISSUE" ]] && continue
+    set +e
+    labels="$(gh api "repos/${REPO}/issues/${num}" --jq '[.labels[].name] | join("\n")' 2>/dev/null)"
+    rc=$?
+    set -e
+    if [[ $rc -ne 0 ]]; then
+      echo "error: could not read labels for linked issue #${num}. Refusing merge." >&2
+      exit 1
+    fi
+    if printf '%s\n' "$labels" | grep -Fxq "human:pending"; then
+      echo "error: refusing merge: unanswered human:pending is open on linked issue #${num}." >&2
+      exit 1
+    fi
+  done < <(jq -r 'if (.closingIssuesReferences | type) == "array" then .closingIssuesReferences[]?.number // empty else empty end' <<<"$PR_JSON")
+}
+
+qa_layer_on() {
+  [[ -n "${CONFIG:-}" && -f "$CONFIG" ]] || return 1
+  layer_enabled qa "$CONFIG"
+}
+
+# True when the PR head is behind the base or the two branches conflict.
+# Unknown or absent status is not treated as behind (the view omitted it).
+needs_base_merge() {
+  local status="" mergeable=""
+  status="$(jq -r '.mergeStateStatus // empty' <<<"$PR_JSON" 2>/dev/null)" || return 1
+  mergeable="$(jq -r 'if (.mergeable | type) == "string" then .mergeable else empty end' <<<"$PR_JSON" 2>/dev/null)" || return 1
+  status="$(printf '%s' "$status" | tr '[:upper:]' '[:lower:]')"
+  mergeable="$(printf '%s' "$mergeable" | tr '[:upper:]' '[:lower:]')"
+  [[ "$status" == "behind" || "$status" == "dirty" || "$mergeable" == "conflicting" ]]
+}
+
+latest_comment_at() {
+  local needle="$1"
+  jq -r --arg n "$needle" '[.[] | select((.body // "") | contains($n))] | sort_by(.created_at // "") | last | .created_at // empty' <<<"$PR_COMMENTS"
+}
+
+post_branch_update_comment() {
+  local round="$1" result="$2" title="" detail="" body=""
+  if [[ "$result" == "merged" ]]; then
+    title="Merged base into the pull request branch"
+    if qa_layer_on; then
+      detail="Run QA again on the new head, then review again, before the next merge attempt."
+    else
+      detail="Review the new head again before the next merge attempt."
+    fi
+  else
+    title="Base merge into the pull request branch did not apply"
+    detail="The merge of \`${BASE_REF}\` into \`${HEAD_REF}\` did not apply (round ${round} of ${BRANCH_UPDATE_LIMIT}). No rebase and no force-push."
+  fi
+  body=$(cat <<EOF
+🤖 ${title}
+
+<!-- relentless:author=agent -->
+<!-- relentless:branch-update round="${round}" from="${HEAD_SHA}" result="${result}" -->
+
+${title}. Round ${round} of ${BRANCH_UPDATE_LIMIT}. This path merges \`${BASE_REF}\` into \`${HEAD_REF}\`. No rebase and no force-push.
+Previous head: \`${HEAD_SHA}\`.
+${detail}
+EOF
+)
+  gh pr comment "$PR" --repo "$REPO" --body "$body"
+}
+
+# Two updates did not make the branch mergeable. Ask the human. Do not rebase.
+escalate_branch_stuck() {
+  local name="decider" decider_gh="" f=""
+  if [[ -n "${CONFIG:-}" && -f "$CONFIG" ]]; then
+    name="$(jq -r '.decider.name // "decider"' "$CONFIG" 2>/dev/null || echo decider)"  # intentional fail-soft
+    [[ "$name" == "null" || -z "$name" ]] && name="decider"
+  fi
+  echo "error: PR #${PR} is still behind or conflicting after ${BRANCH_UPDATE_LIMIT} merges of ${BASE_REF} into ${HEAD_REF}. Refusing merge." >&2
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "dry-run: would ask for a decision (human:pending + state:blocked); not merging; no rebase; no force-push" >&2
+    exit 1
+  fi
+  f="$(mktemp)"
+  cat >"$f" <<EOF
+🤖 Decision needed
+
+<!-- relentless:author=agent -->
+<!-- relentless:decision-request -->
+
+## Question
+${name}: PR #${PR} is still behind or conflicting after ${BRANCH_UPDATE_LIMIT} attempts to merge \`${BASE_REF}\` into \`${HEAD_REF}\`. How should we proceed?
+
+The branch was not rebased and was not force-pushed.
+
+## Context
+Each attempt merged the base branch into the pull request branch. After ${BRANCH_UPDATE_LIMIT} rounds the pull request is still behind or conflicting, so it will not be merged.
+
+## Options
+
+### 1. Resolve on this branch with a merge commit
+- **Pros:** keeps the pull request and its review history
+- **Cons:** a person has to finish the merge of \`${BASE_REF}\` into \`${HEAD_REF}\`
+- **Changes:** a merge commit on \`${HEAD_REF}\`, then QA (when that layer is on) and review again
+- **Affects:** this pull request only
+- **Risks:** the resolution could drop or duplicate a change from the base
+- **Cost of reverting:** revert that merge commit
+
+### 2. Close this pull request and open a replacement from the base
+- **Pros:** the new branch starts from current \`${BASE_REF}\`
+- **Cons:** review starts over on a new pull request
+- **Changes:** this pull request closes; a new branch carries the same work
+- **Affects:** this pull request and the replacement
+- **Risks:** some of the current diff is left behind
+- **Cost of reverting:** reopen this pull request
+
+### 3. Leave it unmerged
+- **Pros:** nothing else changes until the base conflict goes away
+- **Cons:** the pull request stays blocked
+- **Changes:** none
+- **Affects:** this pull request stays open
+- **Risks:** the branch stays behind
+- **Cost of reverting:** none
+
+## Recommendation
+**Option 1** — finish by merging \`${BASE_REF}\` into \`${HEAD_REF}\` and committing the resolution. Do not rebase and do not force-push. Decider: ${name}.
+
+---
+Reply with the option number (e.g. \`1\`). The human records it on the issue, outside the agent session.
+EOF
+  gh issue comment "$ISSUE" --repo "$REPO" --body-file "$f"
+  gh issue edit "$ISSUE" --repo "$REPO" --add-label "human:pending" || true  # intentional fail-soft
+  set_issue_state "$REPO" "$ISSUE" "state:blocked"
+  if [[ -n "${CONFIG:-}" && -f "$CONFIG" ]]; then
+    decider_gh="$(jq -r '.decider.github // empty' "$CONFIG" 2>/dev/null || true)"  # intentional fail-soft
+    if [[ -n "$decider_gh" && "$decider_gh" != "null" ]]; then
+      gh issue edit "$ISSUE" --repo "$REPO" --add-assignee "$decider_gh" 2>/dev/null || true  # intentional fail-soft
+    fi
+  fi
+  rm -f "$f"
+  echo "Asked for a human decision on $REPO#$ISSUE (human:pending + state:blocked). Not merging."
+  exit 1
+}
+
+# Merge the base into the PR head. One round per invocation, at most
+# BRANCH_UPDATE_LIMIT rounds across invocations. Never rebases and never
+# force-pushes. A successful round does not merge the PR: the new head
+# still needs QA (when enabled) and a new review.
+sync_pr_branch_with_base() {
+  local count="" round="" why=""
+  count="$(jq -r '[.[] | select((.body // "") | contains("relentless:branch-update"))] | length' <<<"$PR_COMMENTS")"
+  if [[ "$count" -ge "$BRANCH_UPDATE_LIMIT" ]]; then
+    escalate_branch_stuck
+  fi
+  round=$((count + 1))
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "dry-run: would merge ${BASE_REF} into ${HEAD_REF} (round ${round} of ${BRANCH_UPDATE_LIMIT}) via pulls/${PR}/update-branch expected_head_sha=${HEAD_SHA}; no rebase; no force-push" >&2
+    if qa_layer_on; then
+      echo "dry-run: would require QA again and review again before merge" >&2
+    else
+      echo "dry-run: would require review again before merge" >&2
+    fi
+    exit 1
+  fi
+  # pulls/update-branch merges the base into the head. It has no rebase
+  # parameter. Do not add one, and do not push with --force.
+  if ! gh api -X PUT "repos/${REPO}/pulls/${PR}/update-branch" -f "expected_head_sha=${HEAD_SHA}"; then
+    post_branch_update_comment "$round" "failed"
+    if [[ "$round" -ge "$BRANCH_UPDATE_LIMIT" ]]; then
+      escalate_branch_stuck
+    fi
+    echo "error: merging ${BASE_REF} into ${HEAD_REF} failed (round ${round} of ${BRANCH_UPDATE_LIMIT}). Refusing merge. No rebase and no force-push." >&2
+    exit 1
+  fi
+  post_branch_update_comment "$round" "merged"
+  why="Merged ${BASE_REF} into ${HEAD_REF} (round ${round} of ${BRANCH_UPDATE_LIMIT}). The reviewed SHA ${HEAD_SHA} is no longer the head."
+  if qa_layer_on; then
+    why="${why} Run QA again, then review again, before merge."
+  else
+    why="${why} Review the new head again before merge."
+  fi
+  drop_review_approved "$why"
+}
+
+# A merged base update invalidates the previous review and, when QA is on,
+# the previous QA comment. Both must be newer than that update.
+require_fresh_review_and_qa() {
+  local updated="" qa_at=""
+  updated="$(latest_comment_at 'result="merged"')"
+  [[ -n "$updated" ]] || return 0
+  if [[ -z "${REVIEW_VERDICT_AT:-}" || "$REVIEW_VERDICT_AT" == "$updated" || "$REVIEW_VERDICT_AT" < "$updated" ]]; then
+    drop_review_approved "Review verdict is not newer than the merge of ${BASE_REF} into ${HEAD_REF}. Review the new head again before merge."
+  fi
+  if qa_layer_on; then
+    qa_at="$(latest_comment_at 'relentless:qa')"
+    if [[ -z "$qa_at" || "$qa_at" == "$updated" || "$qa_at" < "$updated" ]]; then
+      echo "error: base was merged into the PR branch; QA must run again on ${HEAD_SHA} before merge." >&2
+      exit 1
+    fi
+  fi
+}
+
+assert_no_pending_on_pr_or_linked
+load_pr_comments
+if needs_base_merge; then
+  sync_pr_branch_with_base
+fi
 check_reviewed_head_sha
 check_pr_adrs_line
 check_accepted_adr_decision_requests
+require_fresh_review_and_qa
 
 trim_ws() {
   local s="$1"
@@ -636,7 +885,7 @@ fi
 finish_ci
 
 if [[ "$DRY" -eq 1 ]]; then
-  echo "dry-run: would retarget dependents of $HEAD_REF → $BASE_REF, then merge + delete-branch (if safe), state:done, close #$ISSUE"
+  echo "dry-run: would retarget dependents of $HEAD_REF → $BASE_REF, then gh pr merge --match-head-commit ${HEAD_SHA}, delete-branch only if safe, state:done, close #$ISSUE"
   retarget_dependents "$HEAD_REF" "$BASE_REF" || true  # intentional fail-soft
   exit 0
 fi
@@ -681,11 +930,11 @@ retarget_dependents "$HEAD_REF" "$BASE_REF" || true  # intentional fail-soft
 remaining="$(gh pr list --repo "$REPO" --state open --base "$HEAD_REF" --json number -q '.[].number' 2>/dev/null || true)"  # intentional fail-soft
 MERGE_FLAG="$(choose_merge_flag)"
 if [[ -z "$remaining" ]]; then
-  gh pr merge "$PR" --repo "$REPO" "$MERGE_FLAG" --delete-branch 2>/dev/null || \
-    gh pr merge "$PR" --repo "$REPO" "$MERGE_FLAG"
+  gh pr merge "$PR" --repo "$REPO" --match-head-commit "$HEAD_SHA" "$MERGE_FLAG" --delete-branch 2>/dev/null || \
+    gh pr merge "$PR" --repo "$REPO" --match-head-commit "$HEAD_SHA" "$MERGE_FLAG"
 else
   echo "warn: dependents still base=$HEAD_REF ($remaining) — merging WITHOUT --delete-branch" >&2
-  gh pr merge "$PR" --repo "$REPO" "$MERGE_FLAG"
+  gh pr merge "$PR" --repo "$REPO" --match-head-commit "$HEAD_SHA" "$MERGE_FLAG"
 fi
 
 set_issue_state "$REPO" "$ISSUE" "state:done" 1
