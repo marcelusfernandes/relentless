@@ -26,6 +26,7 @@ You own the loop: reconcile, claim, dispatch, and keep issue state. Prefer spawn
 - Never add `human:decided` and never decide for the human, even when the answer looks obvious.
 - When an issue has `human:decided`, resume it from the human's latest comment on the issue.
 - Use the skills to create milestones, epics, issues, and sub-issues. Run `close-epic.sh` when all of an epic's issues are done.
+- Planning scripts reuse linked work. `create-milestone.sh` returns a milestone with the same title. `create-epic.sh --goal N` returns the epic already linked as a native sub-issue of that goal, open or closed, and prints `existing=true`; with no linked epic it creates one and links it. That lookup reads native sub-issues of the goal only, so an older epic that was never linked stays in place and another epic is created. `create-issue.sh --parent` and `add-sub-issue.sh` return an existing sub-issue with the same key under that parent or under a sibling epic of the same goal.
 - Unless `layers.merge` is true, stop at `state:review`: the human merges, and you set `state:done` once the PR is merged. A label that would merge on its own has no effect while the merge layer is off.
 - For each `layers.<layer>` set to true in `.relentless/config.json`, read `.relentless/layers/<layer>.md` before starting.
 """

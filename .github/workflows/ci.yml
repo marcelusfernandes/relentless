@@ -19,6 +19,7 @@ jobs:
           python3 tests/agents/test-codex-agent-briefs.py
           bash tests/scripts/test-bootstrap-upgrade.sh
           bash tests/scripts/test-portability.sh
+          bash tests/scripts/test-planning-idempotent.sh
           bash tests/scripts/test-fill-qa-multiline.sh
           bash tests/scripts/test-github-templates-yaml.sh
           bash tests/scripts/test-merge-mode.sh
@@ -69,6 +70,7 @@ jobs:
           python3 tests/agents/test-codex-agent-briefs.py
           bash tests/scripts/test-bootstrap-upgrade.sh
           bash tests/scripts/test-portability.sh
+          bash tests/scripts/test-planning-idempotent.sh
           bash tests/scripts/test-fill-qa-multiline.sh
           bash tests/scripts/test-github-templates-yaml.sh
           bash tests/scripts/test-merge-mode.sh
@@ -113,6 +115,7 @@ jobs:
           python3 tests/agents/test-codex-agent-briefs.py
           /bin/bash tests/scripts/test-bootstrap-upgrade.sh
           /bin/bash tests/scripts/test-portability.sh
+          /bin/bash tests/scripts/test-planning-idempotent.sh
           /bin/bash tests/scripts/test-fill-qa-multiline.sh
           /bin/bash tests/scripts/test-github-templates-yaml.sh
           /bin/bash tests/scripts/test-merge-mode.sh
