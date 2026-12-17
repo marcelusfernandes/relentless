@@ -10,8 +10,6 @@ PASS=0
 FAIL=0
 STUB="$TMP/bin"
 mkdir -p "$STUB"
-JQ_BIN="$(command -v jq)"
-STUB_PATH="$STUB:$(dirname "$JQ_BIN"):/usr/bin:/bin"
 
 ok() { PASS=$((PASS + 1)); }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$*"; }
@@ -329,7 +327,7 @@ run() {
   shift
   : >"$STATE/gh.log"
   set +e
-  PATH="$STUB_PATH" GH_STATE="$STATE" GH_LOG="$STATE/gh.log" \
+  PATH="$STUB:$PATH" GH_STATE="$STATE" GH_LOG="$STATE/gh.log" \
     "$BASH" "$ROOT/core/scripts/$script" "$@" >"$STATE/out" 2>"$STATE/err"
   rc=$?
   set -e
