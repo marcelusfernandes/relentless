@@ -257,6 +257,8 @@ Ask the agent for a product outcome (see [Getting started → First product requ
 
 Implement → **stop at `state:review`**. QA, review, and merge run only when those layers are on. A `merge:auto` label does nothing while `layers.merge` is off.
 
+After `human:decided`, resume from the latest human comment. `list-linked-work.sh` prints sub-issues, linked pull requests, and the plan checklist recorded by `record-plan.sh`. `create-issue.sh --parent` returns a sub-issue that already has the same title. `open-pr.sh` returns the open pull request for that issue, and a branch named `<type>/<n>-<slug>` includes `Closes #n`.
+
 Harness profiles: **`docs/harness-profiles.md`**. Plan / backlog: **`docs/PLAN.md`**.
 
 ## Layout

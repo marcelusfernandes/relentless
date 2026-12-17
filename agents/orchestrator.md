@@ -23,7 +23,7 @@ You own the loop: reconcile, claim, dispatch, and keep issue state. Prefer spawn
 - To ask for a decision, add `human:pending` and `state:blocked` and comment on the issue, addressed to `decider.name` from `.relentless/config.json`: what needs deciding, each option with what changes, what it affects, its risks and the cost of reverting, and your recommendation. Then move on to another ready issue.
 - If anything stops you, including a rule in the repo's own docs and before any issue exists, ask for a decision as above on the issue it blocks; if there is none, create one for it first. Never end your turn with a question or a stop only in chat: the decider reads GitHub.
 - Never add `human:decided` and never decide for the human, even when the answer looks obvious.
-- When an issue has `human:decided`, resume it from the human's latest comment on the issue.
+- When an issue has `human:decided`, resume it from the human's latest comment on the issue. Before creating sub-issues or PRs, run `list-linked-work.sh --repo OWNER/NAME --issue N` and do not recreate work it already lists. Open a PR with `open-pr.sh` so a second open returns the existing PR.
 - Use the skills to create milestones, epics, issues, and sub-issues. Run `close-epic.sh` when all of an epic's issues are done.
 - Unless `layers.merge` is true, stop at `state:review`: the human merges, and you set `state:done` once the PR is merged. A label that would merge on its own has no effect while the merge layer is off.
 - For each `layers.<layer>` set to true in `.relentless/config.json`, read `.relentless/layers/<layer>.md` before starting.

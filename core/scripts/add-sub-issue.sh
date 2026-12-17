@@ -35,6 +35,13 @@ done
 [[ -n "$REPO" && -n "$PARENT" && -n "$CHILD" ]] || { usage; exit 2; }
 [[ "$PARENT" =~ ^[0-9]+$ && "$CHILD" =~ ^[0-9]+$ ]] || die "parent and child must be issue numbers"
 
+subs="$(gh api "repos/${REPO}/issues/${PARENT}/sub_issues?per_page=100")"
+already="$(printf '%s' "$subs" | jq -r --argjson n "$CHILD" 'any(.[]; .number == $n)')"
+if [[ "$already" == "true" ]]; then
+  echo "ok: #${CHILD} already a sub-issue of #${PARENT}"
+  exit 0
+fi
+
 CHILD_ID="$(gh api "repos/${REPO}/issues/${CHILD}" --jq .id)"
 [[ -n "$CHILD_ID" && "$CHILD_ID" != "null" ]] || die "could not resolve database id for #${CHILD}"
 
