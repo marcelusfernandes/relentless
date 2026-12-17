@@ -30,6 +30,11 @@ allow=(
   "tests/hooks/test-${ds}-guard.sh"
   "tests/hooks/test-hooks.sh"
   "hooks/hooks.json"
+  "agents/orchestrator.md"
+  ".codex/agents/orchestrator.toml"
+  "agents/planner.md"
+  ".codex/agents/planner.toml"
+  "tests/scripts/test-decisions.sh"
 )
 
 globs=()
