@@ -21,6 +21,7 @@ pattern="${req}-${dec}|${ds}\\.sh|${aa}-adr|${left} ${right}"
 
 allow=(
   "core/scripts/${req}-${dec}.sh"
+  "core/scripts/lib/review-gates.sh"
   "core/scripts/${ds}.sh"
   "core/scripts/lib/human-${dec}.sh"
   "hooks/scripts/userprompt-${ds}.sh"
@@ -30,6 +31,12 @@ allow=(
   "tests/hooks/test-${ds}-guard.sh"
   "tests/hooks/test-hooks.sh"
   "hooks/hooks.json"
+  "agents/orchestrator.md"
+  ".codex/agents/orchestrator.toml"
+  "agents/planner.md"
+  ".codex/agents/planner.toml"
+  "core/scripts/lib/seed-relentless-docs.sh"
+  "tests/scripts/test-decisions.sh"
 )
 
 globs=()

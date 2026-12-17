@@ -13,6 +13,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+# shellcheck source=lib/review-gates.sh
+source "${SCRIPT_DIR}/lib/review-gates.sh"
 
 REPO="" PR="" ISSUE="" HARNESS="" WORKDIR="." OUT_DIR="" FROM_OUTPUT="" MERGE=0 DRY=0
 while [[ $# -gt 0 ]]; do
@@ -72,6 +74,7 @@ read_verdict_line() {
 
 apply_parsed_verdict() {
   local verdict="$1"
+  require_qa_before_review "$REPO" "$PR" ""
   echo "$verdict" >"$VERDICT_FILE"
   echo "verdict: $verdict"
   "${SCRIPT_DIR}/apply-review-verdict.sh" --repo "$REPO" --issue "$ISSUE" --pr "$PR" \
@@ -114,6 +117,7 @@ if [[ -z "$HARNESS" || "$HARNESS" == "both" ]]; then
 fi
 
 echo "== isolated review (harness=$HARNESS) PR #$PR issue #$ISSUE =="
+require_qa_before_review "$REPO" "$PR" ""
 echo "foreground: reviewer runs in this process until it exits; do not background it"
 
 "${SCRIPT_DIR}/build-review-bundle.sh" --repo "$REPO" --pr "$PR" --issue "$ISSUE" --out "$BUNDLE"
@@ -124,6 +128,7 @@ PROMPT_FILE="${OUT_DIR}/reviewer-prompt.md"
   echo "You are the Relentless isolated reviewer. Read-only."
   echo "The last line of your output must be exactly \`Verdict: approved\` or \`Verdict: changes_requested\`."
   echo "Do not edit files, push, or merge. Prefer not re-running full CI."
+  echo "If the tests on this head failed, did not run, or the diff changes how tests run, the verdict is changes_requested."
   echo ""
   cat "$BUNDLE"
 } > "$PROMPT_FILE"
