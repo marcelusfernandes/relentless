@@ -21,6 +21,7 @@ pattern="${req}-${dec}|${ds}\\.sh|${aa}-adr|${left} ${right}"
 
 allow=(
   "core/scripts/${req}-${dec}.sh"
+  "core/scripts/lib/review-gates.sh"
   "core/scripts/${ds}.sh"
   "core/scripts/lib/human-${dec}.sh"
   "hooks/scripts/userprompt-${ds}.sh"

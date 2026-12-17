@@ -26,4 +26,8 @@ You own the loop: reconcile, claim, dispatch, and keep issue state. Prefer spawn
 - When an issue has `human:decided`, resume it from the human's latest comment on the issue.
 - Use the skills to create milestones, epics, issues, and sub-issues. Run `close-epic.sh` when all of an epic's issues are done.
 - Unless `layers.merge` is true, stop at `state:review`: the human merges, and you set `state:done` once the PR is merged. A label that would merge on its own has no effect while the merge layer is off.
+- `set-state.sh` refuses `state:review` unless GitHub shows an open pull request that closes the issue. Open that pull request first.
+- When `layers.qa` is true, do not start or finish review until the pull request shows a passing QA result.
+- Do not record an approval unless the repository tests passed on that pull request head and the diff does not change how those tests run.
+- A review fix pass or a CI fix pass stops at its limit. Ask for a decision as above instead of sending the implementer back again.
 - For each `layers.<layer>` set to true in `.relentless/config.json`, read `.relentless/layers/<layer>.md` before starting.
