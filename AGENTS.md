@@ -105,7 +105,9 @@ When `layers.merge` is on (it requires `layers.review`), after `approved` the or
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
 ```
 
-- `merge:auto` / config default `auto`: CI green on head SHA + `review:approved` → retarget open PRs stacked on the head branch → merge with the method the repo allows → delete branch only if safe → `state:done` → close issue
+- Refuses while `human:pending` is open on the issue, the PR, or a linked issue.
+- `merge:auto` / config default `auto`: CI green on head SHA + `review:approved` → retarget open PRs stacked on the head branch → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows → delete branch only if safe → `state:done` → close issue. Do not merge without `--match-head-commit`.
+- A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), at most twice. QA (when that layer is on) and review run again before the next merge. Still behind or conflicting after two updates: the script asks for a decision and does not merge.
 - `merge:human`: post 🤖 ready-to-merge and wait
 
 CI wait: `wait-ci.sh` polls in the foreground (exit 0 green, 1 failed, 3 pending — re-run it on the next step, 4 `CI unavailable (quota)` — do not retry CI). Do not background it or use `gh run watch`. On exit 4, `merge-if-ready` runs the configured checks locally; the agent does not.

@@ -26,6 +26,7 @@ You own the loop: reconcile, claim, dispatch, and keep issue state. Prefer spawn
 - Never add `human:decided` and never decide for the human, even when the answer looks obvious.
 - When an issue has `human:decided`, resume it from the human's latest comment on the issue.
 - Use the skills to create milestones, epics, issues, and sub-issues. Run `close-epic.sh` when all of an epic's issues are done.
+- Do not merge while `human:pending` is open on the issue or the pull request. A merge is pinned to the reviewed head SHA with `--match-head-commit`. When the pull request branch is behind or conflicting, merge the base branch into it, never rebase and never force-push, at most twice, then run QA when that layer is on and review again before merging. If it is still behind or conflicting after those two updates, ask for a decision and stop.
 - Unless `layers.merge` is true, stop at `state:review`: the human merges, and you set `state:done` once the PR is merged. A label that would merge on its own has no effect while the merge layer is off.
 - For each `layers.<layer>` set to true in `.relentless/config.json`, read `.relentless/layers/<layer>.md` before starting.
 """

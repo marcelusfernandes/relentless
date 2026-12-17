@@ -22,6 +22,7 @@ jobs:
           bash tests/scripts/test-fill-qa-multiline.sh
           bash tests/scripts/test-github-templates-yaml.sh
           bash tests/scripts/test-merge-mode.sh
+          bash tests/scripts/test-merge-governance.sh
           bash tests/scripts/test-bootstrap-additive.sh
           bash tests/scripts/test-m4-reviewer-readonly.sh
           bash tests/scripts/test-m7-old-config.sh
@@ -72,6 +73,7 @@ jobs:
           bash tests/scripts/test-fill-qa-multiline.sh
           bash tests/scripts/test-github-templates-yaml.sh
           bash tests/scripts/test-merge-mode.sh
+          bash tests/scripts/test-merge-governance.sh
           bash tests/scripts/test-bootstrap-additive.sh
           bash tests/scripts/test-m4-reviewer-readonly.sh
           bash tests/scripts/test-m7-old-config.sh
@@ -116,6 +118,7 @@ jobs:
           /bin/bash tests/scripts/test-fill-qa-multiline.sh
           /bin/bash tests/scripts/test-github-templates-yaml.sh
           /bin/bash tests/scripts/test-merge-mode.sh
+          /bin/bash tests/scripts/test-merge-governance.sh
           /bin/bash tests/scripts/test-bootstrap-additive.sh
           /bin/bash tests/scripts/test-m4-reviewer-readonly.sh
           /bin/bash tests/scripts/test-m7-old-config.sh
