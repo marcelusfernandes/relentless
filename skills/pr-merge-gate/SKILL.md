@@ -22,9 +22,11 @@ After the **isolated** reviewer returns and you run `apply-review-verdict.sh`:
 
 ## merge-if-ready behavior
 - Mode: issue `merge:auto` / `merge:human`, else `.relentless/config.json` → `merge.default`.
+- Refuses while `human:pending` is open on the issue, the PR, or a linked issue.
 - Requires `review:approved` and CI green on the PR **head SHA**.
 - The latest `relentless:review-verdict` comment must record that full `headRefOid`. No SHA refuses the merge. A different SHA removes `review:approved` and refuses.
-- **auto:** retarget open PRs whose base is the head branch onto the PR base (usually `main`) → `gh pr merge` with the method the repo allows → delete branch only if no dependents remain → `state:done`, close issue, 🤖 merged comment.
+- **auto:** retarget open PRs whose base is the head branch onto the PR base (usually `main`) → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows → delete branch only if no dependents remain → `state:done`, close issue, 🤖 merged comment. Do not merge without `--match-head-commit`.
+- A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), at most twice. QA (when that layer is on) and review must run again before the next merge. Still behind or conflicting after two updates: the script asks for a decision and does not merge.
 - **human:** post 🤖 ready-to-merge comment and **wait** (do not merge).
 
 ## Helpers

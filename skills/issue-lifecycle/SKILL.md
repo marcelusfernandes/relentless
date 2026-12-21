@@ -24,6 +24,8 @@ core/scripts/create-issue.sh --repo OWNER/NAME --title "feat: …" \
 Creating an issue with the default `state:todo` is the initial label, not a state transition.
 Work too big for one session/PR → epic + sub-issues (`decompose-epic` skill). No complexity labels.
 
+On resume after `human:decided`, run `list-linked-work.sh --repo OWNER/NAME --issue N` before creating sub-issues or PRs and do not recreate work it already lists. Record the plan with `record-plan.sh`. Open a PR with `open-pr.sh` so a second open returns the existing PR.
+
 ## State transitions (orchestrator)
 
 ```bash

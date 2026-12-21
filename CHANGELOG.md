@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.0
+
+Approved parity behavior from pull request #50.
+
+- Decision requests are posted with the options and a recommendation. `clear-answered-pending.sh` clears a leftover `human:pending` after `human:decided`.
+- Planning is idempotent: it reuses a milestone by title, a linked epic by goal (open or closed), and a sub-issue by key or title slug, including under a sibling epic.
+- Resume after `human:decided` lists linked work, records the plan checklist, and opens a pull request without creating a second one.
+- Stalled and ready issue guards, plus the implementer no-repeat rule, stop a wave from claiming the same issue again.
+- Review does not start without an open pull request, a passing QA result when that layer is on, and tests that passed on the head. Fix passes stop at their limit.
+- Merge refuses while `human:pending` is open, pins `gh pr merge` with `--match-head-commit`, and updates a behind or conflicting branch by merging the base in (never rebase, never force-push) at most twice.
+
 ## 2.1.0
 
 Lightweight issue triage in the orchestrator brief. Commit `6f8f513` (`feat(core): add lightweight issue triage to orchestrator brief`) landed on `main` after `v2.0.0` without a version bump. This release labels that commit `2.1.0`.

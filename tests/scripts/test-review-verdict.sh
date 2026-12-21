@@ -40,6 +40,18 @@ if [[ "$1" == "api" ]]; then
   if [[ "$*" == *"-X"* ]]; then
     exit 0
   fi
+  if [[ "$*" == *"check-runs"* ]]; then
+    printf '{"check_runs":[{"name":"test","status":"completed","conclusion":"success","head_sha":"%s"}]}\n' "${GH_HEAD_SHA:-0123456789abcdef0123456789abcdef01234567}"
+    exit 0
+  fi
+  if [[ "$*" == *"/files"* ]]; then
+    printf '%s\n' '[{"filename":"README.md","status":"modified"}]'
+    exit 0
+  fi
+  if [[ "$*" == *"/comments"* ]]; then
+    printf '%s\n' '[]'
+    exit 0
+  fi
   printf '%s\n' '["state:review"]'
   exit 0
 fi
@@ -555,7 +567,7 @@ for f in "${manifests[@]}"; do
     break
   fi
 done
-if [[ -n "$version_bad" || "$seen" != "2.1.0" ]]; then
+if [[ -n "$version_bad" || "$seen" != "2.2.0" ]]; then
   bad "manifest versions: ${version_bad:-seen=$seen}"
 else
   ok

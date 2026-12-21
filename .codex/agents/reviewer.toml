@@ -23,6 +23,7 @@ Process:
 2. Walk the diff against each criterion.
 - When .relentless/layers/decisions.md exists and the diff touches an area with an accepted ADR, require the PR to reference it.
 - When QA is in the PR body, read it; if it is failing, prefer changes_requested.
+- Tests that failed or did not run on the pull request head, or a diff that changes how tests run, must not be approved; the verdict is changes_requested.
 3. Emit the verdict. The orchestrator runs apply-review-verdict.sh.
 
 Verdict format (required):

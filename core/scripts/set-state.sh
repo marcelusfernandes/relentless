@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+# shellcheck source=lib/review-gates.sh
+source "${SCRIPT_DIR}/lib/review-gates.sh"
 
 REPO="" ISSUE="" STATE="" VERBOSE=0
 while [[ $# -gt 0 ]]; do
@@ -23,6 +25,9 @@ case "$STATE" in
   state:*) LABEL="$STATE" ;;
   *) LABEL="state:${STATE}" ;;
 esac
+if [[ "$LABEL" == "state:review" ]]; then
+  require_open_pr_for_review "$REPO" "$ISSUE"
+fi
 if [[ "$VERBOSE" -eq 1 ]]; then
   set_issue_state "$REPO" "$ISSUE" "$LABEL" 0
 else

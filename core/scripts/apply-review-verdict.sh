@@ -6,6 +6,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+# shellcheck source=lib/review-gates.sh
+source "${SCRIPT_DIR}/lib/review-gates.sh"
 
 REPO="" ISSUE="" PR="" VERDICT="" REVIEW_OUT="" WORKDIR="."
 while [[ $# -gt 0 ]]; do
@@ -81,6 +83,8 @@ post_verdict_comment() {
 # A failed comment exits before any label write, so review:approved cannot exist without a SHA.
 case "$VERDICT" in
   approved)
+    require_qa_before_review "$REPO" "$PR" ""
+    require_approval_evidence "$REPO" "$PR" "$HEAD_SHA"
     if ! post_verdict_comment "🤖 review:approved" 0; then
       echo "error: could not post the review verdict on PR #${PR}. review:approved was not applied." >&2
       exit 1
@@ -90,13 +94,39 @@ case "$VERDICT" in
     echo "ok approved → review:approved + state:review (next: merge-if-ready.sh)"
     ;;
   changes_requested)
+    require_qa_before_review "$REPO" "$PR" ""
+    set +e
+    ROUNDS="$(changes_requested_count "$REPO" "$PR" "$HEAD_SHA" | tr -cd '0-9')"
+    rounds_rc=$?
+    set -e
+    if [[ "$rounds_rc" -ne 0 ]]; then
+      open_limit_decision "$REPO" "$ISSUE" \
+        "the review history could not be read, so another fix pass is not safe." \
+        "The review comments on pull request #${PR} could not be read. Should the agent stop instead of another fix pass?" \
+        "Pull request #${PR}, head ${HEAD_SHA}. Another changes_requested pass was not started." || true  # intentional fail-soft: the refusal below still stops the pass
+      echo "error: changes_requested limit: review comments unreadable on PR #${PR}. A decision was requested. The implementer was not resumed." >&2
+      exit 1
+    fi
+    if [[ "$ROUNDS" -gt "$MAX_REVIEW_FIX_ROUNDS" ]]; then
+      if ! post_verdict_comment "🤖 changes_requested — fix round limit reached" 1; then
+        echo "error: could not post the review verdict on PR #${PR}. No labels were changed." >&2
+        exit 1
+      fi
+      gh api -X DELETE "repos/${REPO}/issues/${ISSUE}/labels/review%3Aapproved" 2>/dev/null || true  # intentional fail-soft: label may already be absent
+      open_limit_decision "$REPO" "$ISSUE" \
+        "this pull request already used its changes_requested rounds." \
+        "Pull request #${PR} has had ${ROUNDS} changes_requested rounds (limit ${MAX_REVIEW_FIX_ROUNDS}). Should the agent stop the fix loop?" \
+        "Head ${HEAD_SHA}. Rounds are counted per head SHA. The implementer is not sent back."
+      echo "error: changes_requested limit reached (${ROUNDS} of ${MAX_REVIEW_FIX_ROUNDS}) on PR #${PR}. A decision was requested. The implementer was not resumed." >&2
+      exit 1
+    fi
     if ! post_verdict_comment "🤖 changes_requested — back to state:in-progress" 1; then
       echo "error: could not post the review verdict on PR #${PR}. No labels were changed." >&2
       exit 1
     fi
     gh api -X DELETE "repos/${REPO}/issues/${ISSUE}/labels/review%3Aapproved" 2>/dev/null || true  # intentional fail-soft: label may already be absent
     set_issue_state "$REPO" "$ISSUE" "state:in-progress" 1
-    echo "ok changes_requested → state:in-progress"
+    echo "ok changes_requested → state:in-progress (round ${ROUNDS} of ${MAX_REVIEW_FIX_ROUNDS})"
     ;;
   *) echo "verdict must be approved|changes_requested" >&2; exit 2 ;;
 esac
