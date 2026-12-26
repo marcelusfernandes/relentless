@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- Review bundles replace diffs marked `linguist-generated` at the PR base with a path and line counts. The reviewer can check regeneration evidence without loading the generated content. A failed diff download stops the review (#30).
+- The implementer hook now recognizes `gh -R OWNER/REPO pr merge`, a PUT to the GitHub pull request merge endpoint, and `cd --` into a marked worktree. An orchestrator in the primary checkout can still merge (#36).
+- The setup and upgrade guides explain optional files, how to resume linked work, and which checks gate review and approval.
+
 ## 2.2.0
 
 Approved parity behavior from pull request #50.
@@ -7,8 +13,8 @@ Approved parity behavior from pull request #50.
 - Decision requests are posted with the options and a recommendation. `clear-answered-pending.sh` clears a leftover `human:pending` after `human:decided`.
 - Planning is idempotent: it reuses a milestone by title, a linked epic by goal (open or closed), and a sub-issue by key or title slug, including under a sibling epic.
 - Resume after `human:decided` lists linked work, records the plan checklist, and opens a pull request without creating a second one.
-- Stalled and ready issue guards, plus the implementer no-repeat rule, stop a wave from claiming the same issue again.
-- Review does not start without an open pull request, a passing QA result when that layer is on, and tests that passed on the head. Fix passes stop at their limit.
+- The ready and stalled issue helpers identify candidates and stalled work. The implementer brief prohibits repeated claims in the same wave.
+- Moving an issue to review requires an open pull request. The review helper checks QA when enabled. Approval requires passing tests on the current head. Fix passes stop at their limit.
 - Merge refuses while `human:pending` is open, pins `gh pr merge` with `--match-head-commit`, and updates a behind or conflicting branch by merging the base in (never rebase, never force-push) at most twice.
 
 ## 2.1.0
