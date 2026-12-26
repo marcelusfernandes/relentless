@@ -302,6 +302,55 @@ class CloudDecisionTests(unittest.TestCase):
 
 
 class DecisionIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = CloudDecisions("owner/dog", decider_id=10, bot_id=20)
+        self.client = self.gate.client = FakeClient()
+
+    def add_options(self, *titles):
+        self.client.comment_rows[0]["body"] += "\n\n## Options\n" + "\n".join(
+            f"{number}. {title}" for number, title in enumerate(titles, start=1)
+        )
+
+    def test_unsafe_choice_is_hidden_without_renumbering_safe_choice(self):
+        self.add_options("Atualizar @org/pacote", "Manter atual")
+        prepared = self.gate.prepare(7)
+        self.assertEqual([option["key"] for option in prepared["options"]], ["2"])
+        with self.assertRaises(DecisionError):
+            self.gate.confirm(7, prepared["ticket"], "1")
+        self.assertEqual(self.client.posts, [])
+        self.assertEqual(self.client.label_calls, [])
+
+        prepared = self.gate.prepare(7)
+        self.assertTrue(self.gate.confirm(7, prepared["ticket"], "2")["registered"])
+        self.assertEqual(self.client.posts, [(7, prepared["options"][0]["preview"])])
+        self.assertIn("**option 2** — Manter atual", self.client.posts[0][1])
+        self.assertNotIn("@org/pacote", self.client.posts[0][1])
+        self.assertEqual(self.client.label_calls, [7])
+
+    def test_written_decision_when_all_numbered_choices_are_unsafe(self):
+        self.add_options("Atualizar @org/pacote", "Use <tag", "Use >tag", "Use \t tab",
+                         "Use \x7f DEL", "` `")
+        prepared = self.gate.prepare(7)
+        self.assertEqual(prepared["options"], [])
+        self.assertFalse(prepared["partial"])
+        self.assertTrue(self.gate.confirm(7, prepared["ticket"], "custom", "Manter")["registered"])
+        [(number, body)] = self.client.posts
+        self.assertEqual(number, 7)
+        self.assertTrue(body.startswith("☺️ **Decisão**\n\nManter"))
+        self.assertNotIn("@org/pacote", body)
+        self.assertEqual(self.client.label_calls, [7])
+
+    def test_request_that_loses_verification_cannot_confirm_written_decision(self):
+        self.add_options("Atualizar @org/pacote", "Use <tag>")
+        prepared = self.gate.prepare(7)
+        self.client.event_rows[0]["actor"] = OWNER
+        with self.assertRaises(DecisionError):
+            self.gate.prepare(7)
+        with self.assertRaises(DecisionError):
+            self.gate.confirm(7, prepared["ticket"], "custom", "Manter")
+        self.assertEqual(self.client.posts, [])
+        self.assertEqual(self.client.label_calls, [])
+
     def test_stop_report_records_continue_only_after_human_confirmation(self):
         gate = CloudDecisions("owner/dog", decider_id=10, bot_id=20)
         gate.client = FakeClient()

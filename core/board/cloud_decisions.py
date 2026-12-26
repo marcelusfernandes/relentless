@@ -43,8 +43,9 @@ def _answer(login, request, option):
     else:
         # Never forward a whole Markdown block, mention or agent marker as human input.
         title = option["title"].replace("`", "")
-        if not re.fullmatch(r"[1-9][0-9]?", key) or re.search(r"[@<>\r\n\x00-\x1f]", title):
-            raise DecisionError(UNAVAILABLE)
+        if (not re.fullmatch(r"[1-9][0-9]?", key) or not title.strip() or
+                re.search(r"[@<>\x00-\x1f\x7f-\x9f\ud800-\udfff]", title)):
+            return None
         text = f"☺️ Chose **option {key}** — {title}"
     return (f"{text}\n\n{_author(login)}\n"
             f'<!-- relentless:decision option="{key}" -->\n'
@@ -158,7 +159,11 @@ class CloudDecisions:
                     any(e["event"] == "labeled" and e["label"]["name"] == "human:decided" and
                         e["created_at"] >= request["created_at"] for e in events)):
                 raise DecisionError(UNAVAILABLE)
-            options = [dict(o, preview=_answer(login, request, o)) for o in parse_options(request["body"])]
+            options = []
+            for option in parse_options(request["body"]):
+                preview = _answer(login, request, option)
+                if preview is not None:
+                    options.append(dict(option, preview=preview))
             answer_version = None
             if partial:
                 # A bot follow-up may follow the owner's answer without superseding the request.
