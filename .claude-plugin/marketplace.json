@@ -7,9 +7,9 @@
     {
       "name": "relentless",
       "source": "./",
-      "description": "Agent workflow plugin (Claude Code + Codex): issues, milestones as outcomes, human gates, merge policy.",
-      "version": "2.3.1"
+      "description": "Agent workflow and local board (Claude Code + Codex): issues, milestones as outcomes, human gates, merge policy.",
+      "version": "2.4.0"
     }
   ],
-  "description": "Relentless agent-workflow plugins for Claude Code and Codex."
+  "description": "Relentless agent workflow and local board for Claude Code and Codex."
 }

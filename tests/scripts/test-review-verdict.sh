@@ -567,7 +567,7 @@ for f in "${manifests[@]}"; do
     break
   fi
 done
-if [[ -n "$version_bad" || "$seen" != "2.3.1" ]]; then
+if [[ -n "$version_bad" || "$seen" != "2.4.0" ]]; then
   bad "manifest versions: ${version_bad:-seen=$seen}"
 else
   ok

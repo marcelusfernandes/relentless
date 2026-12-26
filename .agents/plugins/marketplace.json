@@ -15,8 +15,8 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Productivity",
-      "description": "Agent workflow: GitHub issues/milestones as outcomes, human gates, merge policy (Claude + Codex).",
-      "version": "2.3.1"
+      "description": "Agent workflow and local board: GitHub issues/milestones as outcomes, human gates, merge policy (Claude + Codex).",
+      "version": "2.4.0"
     }
   ]
 }
