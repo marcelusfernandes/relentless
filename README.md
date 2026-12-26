@@ -178,7 +178,7 @@ The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_H
 **Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
 
 ```bash
-claude plugin marketplace add marcelusfernandes/relentless#v2.2.0
+claude plugin marketplace add marcelusfernandes/relentless#v2.3.1
 ```
 
 `owner/repo@ref` is the same pin. `claude plugin marketplace update` then refreshes that ref (the latest commit of the branch or tag), not `main`. Pinning with a full 40-character commit SHA needs Claude Code v2.1.324 or later. Because the plugin source inside the catalog is `./`, the pin is the marketplace checkout. There is no second pin on the plugin entry.
@@ -186,22 +186,23 @@ claude plugin marketplace add marcelusfernandes/relentless#v2.2.0
 **Codex CLI (0.165).** Pin on add. `codex plugin marketplace add --help` on codex-cli 0.165.0 describes `<SOURCE>` as a local path, `owner/repo[@ref]`, an HTTPS Git URL, or an SSH Git URL, and `--ref <REF>` as the Git ref to fetch:
 
 ```bash
-codex plugin marketplace add marcelusfernandes/relentless --ref v2.2.0
+codex plugin marketplace add marcelusfernandes/relentless --ref v2.3.1
 ```
 
-`marcelusfernandes/relentless@v2.2.0` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
+`marcelusfernandes/relentless@v2.3.1` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
 
 ```toml
 [marketplaces.relentless]
 source_type = "git"
 source = "https://github.com/marcelusfernandes/relentless"
-ref = "v2.2.0"
+ref = "v2.3.1"
 ```
 
 That is not the pin v1.4.11 wrote for you. That release appended a block to the consumer project's `.codex/config.toml`, marked `# Relentless Codex pin`, with `ref = "v1.4.11"` and a `[plugins."relentless@relentless"]` table. Codex reinstalls that ref into the shared plugin cache, so `bootstrap --upgrade` (harness `codex` or `both`) removes the marker comment, the companion comment, and those two tables. A pin you write yourself, without the `# Relentless Codex pin` comment, is left in place. `--upgrade` only edits `.codex/config.toml` in the consumer workdir, so a pin in `~/.codex/config.toml` is not removed. A pin you set with `--ref` or `@ref` does not use that comment, so `--upgrade` leaves it alone.
 
 ### 6. Troubleshooting
 
+- **An open issue shows `state:done`** — check the outcome and linked work before closing it. Keep unfinished work open. For a verified result that needs no further PR, use the [completion and reconciliation guide](docs/harness-profiles.md#checking-a-historical-issue).
 - **The agent will not record a human answer** — expected. The human answers on the issue (Codex has no TTY).
 - **CI fails with “unknown stack” / no test** — when `layers.ci` is on and no test command is detected, bootstrap writes a fail-closed `relentless-ci.yml`. Configure real checks in `.relentless/config.json`.
 - **Stale Codex scripts** — cache is per version; `ls ~/.codex/plugins/cache/relentless/relentless/` and update `RELENTLESS_ROOT`.
