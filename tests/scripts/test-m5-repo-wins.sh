@@ -116,8 +116,12 @@ if [[ "$1" == "api" ]]; then
     printf '%s\n' 'review:approved'
     exit 0
   fi
-  if [[ "$*" == *".state"* ]]; then
-    echo closed
+  if [[ "$*" == "api repos/acme/consumer/issues/7" ]]; then
+    echo '{"number":7,"repository_url":"https://api.github.com/repos/acme/consumer","updated_at":"2026-11-02T00:00:00Z","state":"closed","state_reason":"completed","labels":[{"name":"state:done"},{"name":"review:approved"}]}'
+    exit 0
+  fi
+  if [[ "$2" == graphql ]]; then
+    echo '{"data":{"repository":{"issue":{"number":7,"parent":null,"closedByPullRequestsReferences":{"totalCount":0}}}}}'
     exit 0
   fi
   if [[ "$*" == *"PATCH"* || "$*" == *"-X"* ]]; then

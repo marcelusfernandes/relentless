@@ -554,7 +554,7 @@ done_n="$(grep -o 'Closes #21' "$STATE/last-pr-body.txt" | wc -l | tr -d '[:spac
 if [[ "$done_rc" -eq 0 && "$done_n" -eq 1 && "$(log_count "--base main")" -eq 1 ]]; then
   ok
 else
-  bad "Closes #21 duplicated or base wrong rc=$done_rc n=$done_n body<<$(cat "$STATE/last-pr-body.txt")>> log=$(cat "$GH_LOG")"
+  bad "Closes #21 duplicated or base wrong rc=$done_rc n=$done_n out=$done_out body<<$(cat "$STATE/last-pr-body.txt")>> log=$(cat "$GH_LOG")"
 fi
 
 : >"$GH_LOG"
@@ -645,6 +645,18 @@ if [[ "$latest" == *"plan 1"* && "$latest" == *"- [x] feat: keep the session"* \
   ok
 else
   bad "latest plan checklist was not the one listed out<<$latest>>"
+fi
+
+if bash "$ROOT/tests/scripts/test-complete-issue.sh"; then
+  ok
+else
+  bad "no-code completion regression failed"
+fi
+
+if bash "$ROOT/tests/scripts/test-reconcile-issue.sh"; then
+  ok
+else
+  bad "issue and epic reconciliation regression failed"
 fi
 
 echo "pass=$PASS fail=$FAIL"

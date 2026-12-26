@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# set-state.sh — set exactly one state:* (one GET + one PATCH; quiet by default).
+# set-state.sh — set exactly one state:* label (quiet by default).
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
@@ -25,9 +25,18 @@ case "$STATE" in
   state:*) LABEL="$STATE" ;;
   *) LABEL="state:${STATE}" ;;
 esac
-if [[ "$LABEL" == "state:review" ]]; then
-  require_open_pr_for_review "$REPO" "$ISSUE"
-fi
+case "$LABEL" in
+  state:review)
+    require_open_pr_for_review "$REPO" "$ISSUE"
+    ;;
+  state:done)
+    issue="$(gh api "repos/${REPO}/issues/${ISSUE}")" ||
+      die "set-state state:done refused: could not read ${REPO}#${ISSUE}"
+    if ! jq -e '.pull_request == null and .state == "closed" and .state_reason == "completed"' <<<"$issue" >/dev/null; then
+      die "set-state state:done requires an issue closed as completed. For a resolved issue without a PR, run complete-issue.sh --repo ${REPO} --issue ${ISSUE}."
+    fi
+    ;;
+esac
 if [[ "$VERBOSE" -eq 1 ]]; then
   set_issue_state "$REPO" "$ISSUE" "$LABEL" 0
 else
