@@ -30,8 +30,11 @@ On resume after `human:decided`, run `list-linked-work.sh --repo OWNER/NAME --is
 
 ```bash
 core/scripts/set-state.sh --repo OWNER/NAME --issue N --state in-progress
+core/scripts/complete-issue.sh --repo OWNER/NAME --issue N
 core/scripts/close-epic.sh --repo OWNER/NAME --epic N
 ```
+
+Use `set-state.sh` for label-only transitions. It accepts `state:done` only when the issue is already closed as completed in GitHub. For an unambiguous resolution that requires no pull request, record the answer and evidence on the issue and run `complete-issue.sh`. It verifies GitHub closed the issue as completed with `state:done`, and can recover an open issue already labeled `state:done` without posting another comment. Pending decisions, epics, pull requests, open sub-issues, closed sub-issues with pending decisions, unchecked plan items, and active linked pull requests block this path. A pending decision blocks completion even alongside `human:decided`. Use the human decision workflow if the resolution is ambiguous.
 
 State machine:
 - todo → in-progress → review (implementer **stops here**; the orchestrator sets the label)

@@ -28,7 +28,7 @@ There are **no** `complexity:*` labels. Work too big for one session/PR → epic
 
 `state:blocked` pairs with `human:pending` when waiting on a person.
 
-Only the orchestrator runs `core/scripts/set-state.sh` (quiet by default) for every state transition. Workers do not write `state:*` labels.
+Only the orchestrator runs `core/scripts/set-state.sh` for label-only transitions. Its `state:done` transition requires the GitHub issue to be closed as completed. Workers do not write `state:*` labels.
 
 ## Milestones → epic → sub-issues
 1. `create-milestone.sh` — title `Theme: subtitle`; description has outcome, deliverable, validates-with, depends-on, exit criterion.
@@ -67,6 +67,9 @@ in-progress → (QA) → state:review → [STOP implementer]
 ```
 
 A fresh bootstrap leaves every layer off. The wave then stops at `state:review` and a human merges. QA, the isolated reviewer, and `merge-if-ready` in the diagram run only when `layers.qa`, `layers.review`, and `layers.merge` are on. Each layer's text is `agents/layers/<layer>.md`, copied to `.relentless/layers/` while that layer is on. `merge:auto` has no effect while `layers.merge` is off. `layers.merge` works only with `layers.review` also on.
+
+### Completion without a pull request
+When the resolution is unambiguous and requires no code change, the orchestrator records the answer and evidence in an issue comment and runs `core/scripts/complete-issue.sh --repo OWNER/NAME --issue N`. Success verifies GitHub closed the issue as completed with exactly one state label, `state:done`. Reconcile an open issue already labeled `state:done` by retrying the helper if the recorded resolution qualifies. An ambiguous resolution goes through the human decision workflow. Follow the epic and PR workflows when applicable.
 
 ### Implementer stop rule (mandatory)
 The implementer **stops at `state:review`**. It must **not**:

@@ -647,5 +647,11 @@ else
   bad "latest plan checklist was not the one listed out<<$latest>>"
 fi
 
+if bash "$ROOT/tests/scripts/test-complete-issue.sh"; then
+  ok
+else
+  bad "no-code completion regression failed"
+fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

@@ -121,6 +121,8 @@ What happens next:
 2. An implementer branch and a PR. A separate worktree is used only when `layers.worktrees` is on.
 3. The wave stops at `state:review`. A human merges, and the issue moves to `state:done` once the PR is merged. A fresh bootstrap leaves every layer off, so this is the whole loop. A new config's `merge.default` is `human` unless you set `auto`, and `merge:auto` still does nothing while `layers.merge` is off.
 
+For an unambiguous resolution without code, the orchestrator posts the answer and evidence on the issue, then runs `core/scripts/complete-issue.sh --repo OWNER/NAME --issue N`. The helper verifies GitHub closure as completed with `state:done` and can finish an open issue already labeled `state:done`. Pending decisions and active linked work block this route. A label-only change to `state:done` through `set-state.sh` requires an issue already closed as completed.
+
 Optional layers run only when that switch is true. Each layer's text is `agents/layers/<layer>.md` (copied to `.relentless/layers/` while the layer is on):
 
 - `layers.qa` — QA before review
