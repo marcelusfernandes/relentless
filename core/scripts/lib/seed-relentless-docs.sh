@@ -62,7 +62,7 @@ render_relentless_agents_block() {
   fi
   if _layer_in ci "$enabled"; then
     extra="${extra}
-- ci: \`.github/workflows/relentless-ci.yml\` is generated only when the repo has no CI workflow yet."
+- ci: Bootstrap can add \`.github/workflows/relentless-ci.yml\` when that file is missing and the token has workflow scope. A legacy config without \`layers\` keeps a removed workflow absent."
   fi
   if _layer_in githooks "$enabled"; then
     extra="${extra}
@@ -89,7 +89,7 @@ ${extra}
 ## Labels
 - Exactly one \`state:*\` (swap with \`set-state.sh\`)
 - Exactly one type: \`bug\` | \`enhancement\` | \`documentation\` | \`investigation\` | \`epic\`
-- \`human:pending\` / \`human:decided\` — never bare-remove pending; use \`/decide\`
+- \`human:pending\` records an open decision request. The human records the answer and moves it to \`human:decided\`. The orchestrator can clear a leftover \`human:pending\` with \`clear-answered-pending.sh\` only after checking label history.
 - Merge override: \`merge:auto\` | \`merge:human\` (default for this repo: **${merge_default}**). \`merge:auto\` has no effect while \`layers.merge\` is off.
 
 ## Authorship markers
@@ -114,7 +114,7 @@ Configured for: **${harness}**
 GitHub branch protection stays **off** unless setup was explicitly answered yes.
 
 ## Human decisions
-- If a human decision is needed, report to the orchestrator what needs deciding, the options with their impacts, and your recommendation so it can run \`request-decision.sh\` without repeating an open request. Every option must be an action the agent executes after the choice (never hand manual work to the human). Never add \`human:pending\` or \`human:decided\`.
+- If a human decision is needed, report the question, options with their impacts, and recommendation to the orchestrator. The orchestrator runs \`request-decision.sh\` to post the request and set \`human:pending\` and \`state:blocked\`. Every option must be an action the agent can execute after the choice. Workers leave decision labels to the orchestrator and the human.
 - Outside the orchestrator's list of human waits, do not pause for a human; report back.
 - When blocked on an unresolved product or ADR decision, do not create an epic or sub-issues before the human decides.
 - After \`human:decided\`, resume from the latest human comment. Before creating sub-issues or PRs, run \`list-linked-work.sh\` and do not recreate work it already lists. Record the plan with \`record-plan.sh\`. Open a PR with \`open-pr.sh\`.

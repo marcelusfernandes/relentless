@@ -180,16 +180,17 @@ worktree_marker_at() {
 CMD_SIGNAL_MAX_DIRS=200
 
 command_sets_implementer_role() {
-  printf '%s\n' "$CMD_SCAN" | grep -qE '(^|[^A-Za-z0-9_])RELENTLESS_ROLE=("implementer"|'"'"'implementer'"'"'|implementer)([^A-Za-z0-9_-]|$)'
+  printf '%s\n' "$CMD_SCAN" | grep -E '(^|[^A-Za-z0-9_])RELENTLESS_ROLE=("implementer"|'"'"'implementer'"'"'|implementer)([^A-Za-z0-9_-]|$)' >/dev/null
 }
 
 # Prints candidate directories in command order, one per line, unquoted.
 # Lines are tagged: "c <dir>" for a cd target, "w <dir>" for RELENTLESS_WORKTREE.
 command_dir_candidates() {
   local re_val='("[^"]*"|'"'"'[^'"'"']*'"'"'|([^[:space:];&|()"'"'"'\\]|\\.)+)'
+  local cd_opts='((-[LPe]+|--)[[:space:]]+)*'
   printf '%s\n' "$CMD_SCAN" \
-    | grep -oE "((^|[[:space:];&|(])cd[[:space:]]+${re_val})|((^|[^A-Za-z0-9_])RELENTLESS_WORKTREE=${re_val})" \
-    | sed -E -e 's/^[[:space:];&|(]*cd[[:space:]]+/c /' -e 's/^.*RELENTLESS_WORKTREE=/w /' \
+    | grep -oE "((^|[[:space:];&|(])cd[[:space:]]+${cd_opts}${re_val})|((^|[^A-Za-z0-9_])RELENTLESS_WORKTREE=${re_val})" \
+    | sed -E -e "s/^[[:space:];&|(]*cd[[:space:]]+${cd_opts}/c /" -e 's/^.*RELENTLESS_WORKTREE=/w /' \
     | sed -E -e 's/^(.) "(.*)"$/\1 \2/' -e "s/^(.) '(.*)'\$/\\1 \\2/" -e 's/\\(.)/\1/g' \
     || true  # intentional: no match is fine
 }
@@ -280,13 +281,102 @@ looks_like_push_or_pr_merge() {
     || echo "$CMD_SCAN" | grep -qE 'gh[[:space:]]+pr[[:space:]]+(create|merge)([[:space:]]|$)'
 }
 
+# Scan literal words of each simple command. Quoted arguments stay together
+# and shell separators inside them cannot start a new command.
+looks_like_gh_merge() {
+  # Retain the original check for plain merges behind shell wrappers.
+  if printf '%s\n' "$CMD_SCAN" | grep -E 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' >/dev/null; then
+    return 0
+  fi
+  printf '%s\n' "$CMD_SCAN" | LC_ALL=C awk '
+    function is_merge(    i, word, method, endpoint, options) {
+      i = 1
+      while (i <= count && words[i] ~ /^((env|command|if|then|elif|else|while|until|do|!|[{])$|[A-Za-z_][A-Za-z0-9_]*=)/) i++
+      if (words[i] !~ /(^|\/)gh$/) return 0
+      i++
+      while (i <= count) {
+        word = words[i]
+        if (word == "-R" || word == "--repo") i += 2
+        else if (word ~ /^(-R.+|--repo=)/) i++
+        else break
+      }
+      if (words[i] == "pr") return words[i+1] == "merge"
+      if (words[i] != "api") return 0
+      options = 1
+      for (i++; i <= count; i++) {
+        word = words[i]
+        if (options && word == "--") options = 0
+        else if (options && (word == "-X" || word == "--method")) method = words[++i]
+        else if (options && word ~ /^-X./) method = substr(word, 3)
+        else if (options && word ~ /^--method=/) method = substr(word, 10)
+        else if (options && word ~ /^(-f|-F|-H|-q|-t|--cache|--field|--header|--hostname|--input|--jq|--preview|--raw-field|--template)$/) i++
+        else if ((!options || word !~ /^-/) && endpoint == "") endpoint = word
+      }
+      return (toupper(method) == "PUT" && endpoint ~ /^\/?repos\/[^\/]+\/[^\/]+\/pulls\/[0-9]+\/merge(\?.*)?$/)
+    }
+    function end_word() {
+      if (in_word) words[++count] = word_text
+      in_word = 0
+      word_text = ""
+    }
+    function end_command() {
+      end_word()
+      if (is_merge()) found = 1
+      while (count) delete words[count--]
+    }
+    function append_span(end) {
+      if (end > span_start) word_text = word_text substr($0, span_start, end - span_start)
+    }
+    # Keep reading after a match so the upstream printf cannot hit SIGPIPE.
+    !found {
+      continued = 0
+      span_start = 1
+      line_length = length($0)
+      for (pos = 1; pos <= line_length && !found; pos++) {
+        char = substr($0, pos, 1)
+        if (char == "\\" && quote != single) {
+          append_span(pos)
+          if (pos == line_length) { continued = 1; break }
+          in_word = 1
+          word_text = word_text substr($0, ++pos, 1)
+          span_start = pos + 1
+        } else if (quote != "") {
+          if (char == quote) {
+            append_span(pos)
+            span_start = pos + 1
+            quote = ""
+          }
+        } else if (char == single || char == "\"") {
+          append_span(pos)
+          span_start = pos + 1
+          in_word = 1
+          quote = char
+        } else if (char == "#" && !in_word) {
+          break
+        } else if (char ~ /[;&|()[:space:]]/) {
+          append_span(pos)
+          span_start = pos + 1
+          if (char ~ /[;&|()]/) end_command()
+          else end_word()
+        } else {
+          in_word = 1
+        }
+      }
+      if (!continued && !found) {
+        append_span(pos)
+        if (quote == "") end_command()
+        else word_text = word_text "\n"
+      }
+    }
+    BEGIN { single = sprintf("%c", 39) }
+    END { exit !found }
+  '
+}
+
 if [[ "$is_implementer" -eq 1 ]]; then
-  if looks_like_review_label || looks_like_merge_if_ready || looks_like_push_or_pr_merge; then
-    # Allow git push during implement (needed); only block review + merge-if-ready + gh pr merge
-    if looks_like_review_label || looks_like_merge_if_ready || echo "$CMD_SCAN" | grep -qE 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
-      echo "[relentless] BLOCKED: implementer role must stop at state:review. Do not apply review labels or merge. Orchestrator spawns isolated reviewer." >&2
-      exit 2
-    fi
+  if looks_like_review_label || looks_like_merge_if_ready || looks_like_gh_merge; then
+    echo "[relentless] BLOCKED: implementer role must stop at state:review. Do not apply review labels or merge. Orchestrator spawns isolated reviewer." >&2
+    exit 2
   fi
   exit 0
 fi

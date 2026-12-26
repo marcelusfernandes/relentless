@@ -6,6 +6,12 @@ A fresh bootstrap leaves every layer off. The wave then stops at `state:review` 
 
 Recommended orchestrator model: Codex sol 6.1 or astra; Claude Opus or Fable. This is a recommendation only. Agent files do not pin a model, and setup does not warn when another model is selected.
 
+## Review boundaries in both harnesses
+
+The implementer stops at `state:review`. The isolation hook recognizes a marked worktree even through `cd -- <path>`. It blocks literal merge commands such as `gh -R OWNER/NAME pr merge N` and PUT requests to `repos/OWNER/NAME/pulls/N/merge` via `gh api`. A GET on the same endpoint can still check merge status. The hook inspects command text without expanding variables or running nested scripts.
+
+Build the [review bundle](../README.md#review-large-generated-files) with the consumer checkout available. `run-isolated-review.sh` forwards `--workdir` so the filter can read the PR base’s Git attributes. Reviewers use the supplied diff and consult the QA section for evidence about generated output.
+
 ## Codex CLI
 
 Codex commands have no TTY, even in the interactive TUI. codex-cli 0.165 does not run plugin-bundled hooks: the plugin manifest lists `hooks/hooks.json`, but a live probe (worktree marker present, `gh pr merge` on a missing PR) reached GitHub with no hook call. Codex does run a trusted project's `.codex/hooks.json`, so for `--harness codex|both`, when `layers.worktrees` or `layers.review` is on, bootstrap seeds `.codex/hooks.json` plus `.relentless/codex-hook.sh`, which run the plugin's `pretool-gh-workflow.sh` and `pretool-reviewer-isolation.sh` (Bash only; there is no Codex equivalent of the Edit/Write worktree guard or the `/decide` prompt hook). One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project; `[projects."<path>"] trust_level = "trusted"` in the Codex config) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust; hooks use the primary checkout. If the checkout is not marked trusted, that is a setup note for you. A native Codex subagent's PreToolUse payload sets `agent_type` (for example `implementer`); the isolation hook treats that as the role even when `cwd` is the primary checkout. The main thread has no `agent_type`. A separate `codex exec` implementer has no `agent_type` either; it relies on inherited `RELENTLESS_ROLE`. Bootstrap also copies each brief to `.codex/agents/<role>.toml`. Those `developer_instructions` are derived from `agents/<role>.md` (worktree, stop at `state:review`, no commit or push on main, read-only reviewer, QA and documenter limits, and the decision rules). `tests/agents/test-codex-agent-briefs.py` fails if a TOML drops a normative line from its brief.
@@ -24,7 +30,7 @@ Prefer **Write / apply_patch** over huge `cat > file <<'EOF'` heredocs inside ne
 
 ### Reviewer (read-only)
 ```bash
-core/scripts/build-review-bundle.sh --repo OWNER/NAME --pr N --issue N --out /tmp/review-bundle.md
+core/scripts/build-review-bundle.sh --repo OWNER/NAME --pr N --issue N --workdir . --out /tmp/review-bundle.md
 
 # stdin — never "$(cat bundle)" as argv (large diffs fail)
 # Same names the isolation hooks read. run-isolated-review.sh exports both
@@ -57,7 +63,7 @@ CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 \
 
 After the model ends a turn, print mode waits for background tasks and then stops the session. The default ceiling is `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` (10 minutes). The process prints `Background tasks still running … stopping them` and dies, so a dogfood wave needs a manual continue. Set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` to disable that ceiling, or set a high millisecond value to raise it.
 
-Disabling the ceiling is a backstop. CI and reviewer waits still run in the foreground: `wait-ci.sh` polls and exits 3 with `CI: pending` when its budget is spent, and the next step runs it again. Exit 0 is green, 1 is a real failure, 4 is `CI unavailable (quota)` (do not retry CI; `merge-if-ready` runs local checks). `run-isolated-review.sh` blocks until the reviewer exits. Do not background those commands, and do not use `gh run watch` or `run_in_background` for them — a watcher stays alive after the turn and is what trips the ceiling.
+Disabling the ceiling is a backstop. CI and reviewer waits still run in the foreground: `wait-ci.sh` polls and exits 3 with `CI: pending` when its budget is spent, and the next step runs it again. Exit 0 is green, 1 is a real failure, 4 is `CI unavailable (quota)` (avoid rerunning CI for quota exhaustion). `run-isolated-review.sh` blocks until the reviewer exits. Do not background those commands, and do not use `gh run watch` or `run_in_background` for them — a watcher stays alive after the turn and is what trips the ceiling.
 
 ### Reviewer (restricted tools)
 ```bash
@@ -83,12 +89,17 @@ core/scripts/run-isolated-review.sh --repo OWNER/NAME --pr N --issue N \
 
 This step runs when `layers.merge` is on (it also needs `layers.review`). With the merge layer off, stop at `state:review` and a human merges. `merge:auto` has no effect while that layer is off.
 
-After isolated review returns `approved` and `apply-review-verdict.sh … --verdict approved`:
+Entering `state:review` requires an open PR that closes the issue. If QA is enabled, review requires a passing QA section on the PR. `apply-review-verdict.sh` accepts approval only with passing tests recorded for the head SHA and a diff that preserves how the tests run.
+
+After isolated review returns `approved` and `apply-review-verdict.sh` records it, run the merge gate.
+
 ```bash
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
 ```
-- `merge:auto` (or config default auto): wait CI green on head SHA → **retarget open PRs stacked on the head branch** → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows (delete branch only if no dependents remain) → `state:done` → close issue. Do not merge without `--match-head-commit`. The script refuses while `human:pending` is open. A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), at most twice, then QA (when enabled) and review run again.
-- `merge:human`: post 🤖 ready-to-merge and **do not** merge.
+- `merge:auto` (or config default auto): wait CI green on head SHA → **retarget open PRs stacked on the head branch** → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows (delete branch only if no dependents remain) → `state:done` → close issue. Do not merge without `--match-head-commit`. The script refuses while `human:pending` is open. A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), with up to two attempts. Each successful update requires QA (when enabled) and review again on the new head.
+- `merge:human`: post 🤖 ready-to-merge and wait for a person.
+
+When Actions reports quota exhaustion, the merge gate can run configured local checks on the approved head. Review still needs passing test evidence for that SHA before the flow can reach the fallback. See [ADR 0003](decisions/adr/0003-ci-quota-local-checks.md) for the merge policy.
 
 ## Plugin script path
 ```bash
@@ -119,7 +130,7 @@ Agents share the human's GitHub identity. There is no marker file or env token t
 
 `merge-if-ready` posts `blocked: ADR accepted without a verified decision-request` and exits non-zero, without merging, when the diff has an accepted ADR and neither the linked issue nor its native sub-issue parent has a human record (`relentless:author=human` for `decider.name` and `relentless:decision`). Body lines such as `Parent:` / `Epic:` / `Part of #N`, and an issue cited only inside the ADR, do not count. `merge:auto` and `merge:human` both stop.
 
-If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat. If the issue has `human:pending`, move on to another ready issue. The human answers on the issue.
+If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat. While the issue is awaiting a decision, move on to another ready issue. After the human answers, the orchestrator resumes from the latest human comment and uses `clear-answered-pending.sh` if both labels remain. The helper checks their order in the issue timeline.
 
 ## Git hooks in the consumer repo
 
@@ -128,11 +139,11 @@ When `layers.githooks` is on, setup / `bootstrap.sh` installs `.relentless/githo
 - Unset `core.hooksPath` → set it to `.relentless/githooks`. An existing executable `.git/hooks/pre-commit` or `pre-push` is still chained.
 - Existing `core.hooksPath` (husky or otherwise) → left unchanged; the hook files gain one `# relentless:githooks` chain call. Re-running does not duplicate it.
 - When `layers.githooks` is on, they refuse commits on `main`/`master`, pushes that update `refs/heads/main` or `refs/heads/master`, and non-fast-forward pushes. The pre-push hook sees the old and new SHAs, not the `--force` flag, so a fast-forward update is allowed even if the client passed `--force`. There is no PreToolUse protect-main hook.
-- GitHub branch protection on main is **not** enabled by default. Setup asks; pass `--branch-protection` only after an explicit yes (fail-soft). When the githooks layer is on, on Codex without a sandbox those git-side hooks are advisory, since an agent can bypass them with `git push --no-verify` or `git -c core.hooksPath=/dev/null ...`, so branch protection is the only hard lock on `main` there. Private and organization repositories also have GitHub Actions minute limits. When that quota or the spending limit is exhausted, `merge-if-ready` runs the configured checks locally on the PR head and notes that on the PR. With `merge:auto`, a pass on a stable head SHA may merge without a human. `merge:human` still waits. A self-hosted runner is how to keep real Actions CI. Proposed in `docs/decisions/adr/0003-ci-quota-local-checks.md`.
+- GitHub branch protection on main is **not** enabled by default. Setup asks; pass `--branch-protection` only after an explicit yes (fail-soft). When the githooks layer is on, on Codex without a sandbox those git-side hooks are advisory, since an agent can bypass them with `git push --no-verify` or `git -c core.hooksPath=/dev/null ...`, so branch protection is the only hard lock on `main` there.
 
 ## End of turn
 
-There is no Claude Stop hook. The implementer brief is the rule: tests pass, and nothing is left uncommitted, before report back. When `layers.qa` is on, QA checks a turn that slips through. `checks.test` is still the project test command written into CI, and `merge-if-ready` runs it on the PR head when Actions quota skips CI.
+There is no Claude Stop hook. The implementer brief is the rule: tests pass, and nothing is left uncommitted, before report back. When `layers.qa` is on, QA checks a turn that slips through. `checks.test` supplies the test command for the merge gate’s local quota fallback.
 
 ## Hook regression tests
 

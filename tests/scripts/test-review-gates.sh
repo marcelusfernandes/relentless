@@ -36,10 +36,14 @@ if [[ "$1" == "pr" && "$2" == "list" ]]; then
   exit 0
 fi
 if [[ "$1" == "pr" && "$2" == "diff" ]]; then
-  printf '%s\n' "diff --git a/README.md b/README.md"
+  printf '%s\n' "diff --git a/README.md b/README.md" "diff --git a/dist/out.js b/dist/out.js" \
+    "@@ -0,0 +1 @@" "+generated payload"
   exit 0
 fi
 if [[ "$1" == "pr" && "$2" == "view" ]]; then
+  if [[ "$all" == *"--json body,title,baseRefOid"* ]]; then
+    printf '%s\n' "${GH_BASE_SHA:?}"
+  fi
   if [[ "$all" == *"--json body,title"* ]]; then
     printf '# PR: demo\n\n%s\n' "${GH_PR_BODY:-}"
     exit 0
@@ -335,6 +339,13 @@ else
 fi
 
 reset_gh
+# The checkout passed with --workdir holds the base commit, even when the
+# orchestrator runs from another repo. The prompt must use its filtered diff.
+git -C "$TMP/work" init -q -b main
+printf '%s\n' 'dist/*.js linguist-generated' >"$TMP/work/.gitattributes"
+git -C "$TMP/work" add .gitattributes
+git -C "$TMP/work" -c user.name=Test -c user.email=t@example.com commit -qm attributes
+export GH_BASE_SHA="$(git -C "$TMP/work" rev-parse HEAD)"
 export GH_PR_BODY=$'## Summary\nhello\n\n## QA / dogfood result\nStatus: pass\nexercised the login\n'
 out="$(PATH="$TMP:$PATH" "$ROOT/core/scripts/run-isolated-review.sh" \
   --repo o/r --pr 7 --issue 7 --workdir "$TMP/work" --harness claude --dry-run 2>"$TMP/err")"
@@ -345,6 +356,15 @@ if [[ "$rc" -eq 0 && "$out" == *"would spawn"* && "$out" == *"foreground: review
 else
   bad "passing QA should let the reviewer start rc=$rc out=$out err=$err"
 fi
+
+prompt="$TMP/work/.relentless/review/7/reviewer-prompt.md"
+if grep -Fq 'skipped (generated): dist/out.js' "$prompt" && grep -Fq 'exercised the login' "$prompt" \
+  && grep -Fq 'diff --git a/README.md b/README.md' "$prompt" && ! grep -Fq 'generated payload' "$prompt"; then
+  ok
+else
+  bad "review prompt should pass QA and source changes through and summarize generated changes from --workdir"
+fi
+export GH_BASE_SHA="$BASE"
 
 # QA off: a missing section does not block (covered by the approval case above, workdir has qa on now).
 rm -rf "$TMP/work/.relentless"

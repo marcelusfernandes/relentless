@@ -21,6 +21,7 @@ usage() {
 Usage: $(basename "$0") --repo OWNER/NAME --head BRANCH [--title TEXT]
        [--issue N] [--base BRANCH] [--body TEXT | --body-file PATH]
 
+--title is required to create a new pull request. It is optional for reuse.
 Prints the pull request URL. When an open pull request already exists for the
 head, or for the issue, prints "existing" and that URL instead of creating one.
 USAGE

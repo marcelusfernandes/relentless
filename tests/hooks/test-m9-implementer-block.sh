@@ -255,7 +255,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 else
   pad="$(python3 -c 'print("a"*50000, end="")')"
   now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }
-  big_impl="export RELENTLESS_ROLE=implementer FOO=\"${pad}\"; gh pr merge 1"
+  big_impl="export RELENTLESS_ROLE=implementer FOO=\"${pad}\"; gh -R o/n pr merge 1"
   big_orch="export RELENTLESS_ROLE=orchestrator FOO=\"${pad}\"; gh pr merge 1"
   t0="$(now_ms)"
   expect_rc f6-big-impl "$TMP/primary" "$claude_env" "$big_impl" 2 1
@@ -275,6 +275,8 @@ else
     bad "M9 50KB orchestrator took ${orch_ms}ms, want < 2000"
   fi
   printf 'timing 50KB implementer=%sms orchestrator=%sms\n' "$impl_ms" "$orch_ms"
+  expect_rc f6-big-first "$TMP/primary" "$claude_env" \
+    'RELENTLESS_ROLE=implementer gh -R o/n pr merge 1'$'\n'"printf '%s' \"${pad}${pad}\"" 2 1
 fi
 
 # Review of PR #32: concatenated or escaped values must not hide a later cd,
@@ -341,6 +343,38 @@ expect_rc agent-reviewer-wt "$TMP/wt" "$codex_env" \
   "gh pr merge 1 --squash" 0 0 reviewer
 expect_rc agent-reviewer-api "$TMP/primary" "$codex_env" \
   "gh api -X GET foo -X POST" 2 1 reviewer "BLOCKED: reviewer"
+
+# Issue 36: repository selection, the REST merge endpoint, and cd --.
+expect_rc merge-env-prefix "$TMP/wt" "$claude_env" \
+  'env -i gh pr merge 3' 2 1
+expect_rc merge-time-prefix "$TMP/wt" "$claude_env" \
+  'time gh pr merge 3' 2 1
+expect_rc repo-short "$TMP/wt" "$claude_env" \
+  'gh -R o/n pr merge 3' 2 1
+expect_rc repo-long-quoted "$TMP/primary" "$codex_env" \
+  'gh --repo="o/n" "pr" merge 3' 2 1 implementer
+expect_rc api-method-first "$TMP/wt" "$claude_env" \
+  'gh api -X PUT repos/o/n/pulls/3/merge' 2 1
+expect_rc api-endpoint-first "$TMP/wt" "$claude_env" \
+  'gh api "/repos/o/n/pulls/3/merge" --hostname github.example.org --method="PUT"' 2 1
+expect_rc api-attached-method "$TMP/wt" "$claude_env" \
+  "gh api -XPUT 'repos/o/n/pulls/3/merge'" 2 1
+expect_rc cd-end-options "$TMP/primary" "$claude_env" \
+  "cd -- \"${TMP}/wt\" && gh pr merge 3" 2 1
+expect_rc cd-option-end-options "$TMP/primary" "$codex_orch" \
+  "cd -P -- \"${TMP}/par/wt two\" && gh -R o/n pr merge 3" 2 1
+expect_rc repo-orch-main "$TMP/primary" "$codex_orch" \
+  'gh -R o/n pr merge 3' 0 0
+expect_rc api-orch-main "$TMP/primary" "$codex_orch" \
+  'gh api -X PUT repos/o/n/pulls/3/merge' 0 0
+expect_rc api-explicit-get "$TMP/wt" "$claude_env" \
+  'gh api "repos/o/n/pulls/3/merge" -X GET -f note=PUT' 0 0
+expect_rc api-implicit-get "$TMP/wt" "$claude_env" \
+  'gh api repos/o/n/pulls/3/merge' 0 0
+expect_rc api-other-put "$TMP/wt" "$claude_env" \
+  'gh api --method PUT repos/o/n/pulls/3/update-branch' 0 0
+expect_rc api-quoted-mention "$TMP/wt" "$claude_env" \
+  'printf "%s\n" "gh api -X PUT repos/o/n/pulls/3/merge"' 0 0
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
