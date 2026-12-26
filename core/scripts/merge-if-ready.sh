@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # merge-if-ready.sh — orchestrator final step after isolated review.
 # Resolves merge mode: merge.default, unless allow_issue_override lets a merge:* label win.
-# auto: require CI green on head SHA + review:approved → merge commit, state:done, close issue.
+# auto: require CI green on head SHA + review:approved → merge commit, close issue, reconcile state:done.
 # The latest relentless:review-verdict comment must record that same full headRefOid.
 # No SHA refuses the merge (older approvals are not kept). A different SHA drops review:approved.
 # human: post 🤖 ready-to-merge and exit 0 without merging.
@@ -885,7 +885,7 @@ fi
 finish_ci
 
 if [[ "$DRY" -eq 1 ]]; then
-  echo "dry-run: would retarget dependents of $HEAD_REF → $BASE_REF, then gh pr merge --match-head-commit ${HEAD_SHA}, delete-branch only if safe, state:done, close #$ISSUE"
+  echo "dry-run: would retarget dependents of $HEAD_REF → $BASE_REF, then gh pr merge --match-head-commit ${HEAD_SHA}, delete-branch only if safe, close #$ISSUE, reconcile state:done"
   retarget_dependents "$HEAD_REF" "$BASE_REF" || true  # intentional fail-soft
   exit 0
 fi
@@ -937,14 +937,36 @@ else
   gh pr merge "$PR" --repo "$REPO" --match-head-commit "$HEAD_SHA" "$MERGE_FLAG"
 fi
 
-set_issue_state "$REPO" "$ISSUE" "state:done" 1
-STATE="$(gh api "repos/${REPO}/issues/${ISSUE}" --jq .state)"
-if [[ "$STATE" == "open" ]]; then
-  gh issue close "$ISSUE" --repo "$REPO" --comment "🤖 Closed after auto-merge of PR #${PR}
+issue_endpoint="repos/${REPO}/issues/${ISSUE}"
+issue_after_merge="$(gh api "$issue_endpoint")" ||
+  die "merged PR #${PR}; could not read issue #${ISSUE} to verify closure"
+if jq -e '.pull_request == null and .state == "open"' <<<"$issue_after_merge" >/dev/null; then
+  if ! gh issue close "$ISSUE" --repo "$REPO" --reason completed --comment "🤖 Closed after auto-merge of PR #${PR}
 
 <!-- relentless:author=agent -->
 <!-- relentless:merged -->
-" || true  # intentional fail-soft
+"; then
+    echo "warning: issue close for #${ISSUE} returned an error; verifying GitHub state" >&2
+  fi
+  issue_after_merge="$(gh api "$issue_endpoint")" ||
+    die "merged PR #${PR}; could not read issue #${ISSUE} after requesting closure"
+fi
+jq -e '.pull_request == null and .state == "closed" and .state_reason == "completed"' \
+  <<<"$issue_after_merge" >/dev/null ||
+  die "merged PR #${PR}; could not verify issue #${ISSUE} closed as completed"
+
+"${SCRIPT_DIR}/reconcile-issue.sh" --repo "$REPO" --issue "$ISSUE" --local-only ||
+  die "merged PR #${PR}; could not reconcile issue #${ISSUE}; retry reconciliation"
+issue_after_merge="$(gh api "$issue_endpoint")" ||
+  die "merged PR #${PR}; could not verify state:done on issue #${ISSUE}"
+jq -e '
+  .state == "closed" and .state_reason == "completed"
+  and ([.labels[].name | select(startswith("state:"))] == ["state:done"])
+' <<<"$issue_after_merge" >/dev/null ||
+  die "merged PR #${PR}; could not verify issue #${ISSUE} as completed with state:done"
+
+if ! "${SCRIPT_DIR}/reconcile-issue.sh" --repo "$REPO" --issue "$ISSUE"; then
+  echo "warning: issue #${ISSUE} is completed; parent reconciliation needs a retry" >&2
 fi
 
 gh pr comment "$PR" --repo "$REPO" --body "🤖 Auto-merged per policy \`auto\`

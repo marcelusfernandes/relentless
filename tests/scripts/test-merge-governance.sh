@@ -85,6 +85,12 @@ fi
 if [[ "$1" == "pr" && "$2" == "comment" ]]; then
   exit 0
 fi
+if [[ "$1" == "issue" && "$2" == "close" ]]; then
+  [[ "$GH_CLOSE_MODE" != "fails" ]] || exit 1
+  jq '.state = "closed" | .state_reason = "completed"' "$GH_ISSUE_JSON" >"$GH_ISSUE_JSON.tmp"
+  mv "$GH_ISSUE_JSON.tmp" "$GH_ISSUE_JSON"
+  exit 0
+fi
 if [[ "$1" == "issue" ]]; then
   exit 0
 fi
@@ -121,8 +127,24 @@ if [[ "$1" == "api" ]]; then
     printf '%s\n' '["review:approved","human:pending","state:review"]'
     exit 0
   fi
-  if [[ "$*" == *"--jq .state"* ]]; then
-    echo closed
+  if [[ "$*" == "api repos/o/r/issues/9" ]]; then
+    cat "$GH_ISSUE_JSON"
+    exit 0
+  fi
+  if [[ "$*" == "api --method POST repos/o/r/issues/9/labels --input -" ]]; then
+    jq -e '.labels == ["state:done"]' >/dev/null || exit 1
+    jq '.labels += [{name:"state:done"}]' "$GH_ISSUE_JSON" >"$GH_ISSUE_JSON.tmp"
+    mv "$GH_ISSUE_JSON.tmp" "$GH_ISSUE_JSON"
+    exit 0
+  fi
+  if [[ "$*" == "api --method DELETE repos/o/r/issues/9/labels/state%3Areview" ]]; then
+    jq '.labels |= map(select(.name != "state:review"))' "$GH_ISSUE_JSON" >"$GH_ISSUE_JSON.tmp"
+    mv "$GH_ISSUE_JSON.tmp" "$GH_ISSUE_JSON"
+    exit 0
+  fi
+  if [[ "$2" == graphql ]]; then
+    [[ "$GH_CLOSE_MODE" != "parent-read-fails" ]] || exit 1
+    echo '{"data":{"repository":{"issue":{"number":9,"parent":null,"closedByPullRequestsReferences":{"totalCount":0}}}}}'
     exit 0
   fi
   if [[ "$*" == *"-X DELETE"* || "$*" == *"review%3Aapproved"* ]]; then
@@ -203,6 +225,7 @@ reset_case() {
   GH_LINKED_ISSUE=""
   GH_LINKED_LABELS=""
   GH_UPDATE_RC=0
+  GH_CLOSE_MODE=already-closed
   write_pr "CLEAN" "MERGEABLE" '[]' '[]'
   write_comments "$(jq -n --argjson v "$(verdict_comment 2026-03-01T00:00:00Z)" '[$v]')"
 }
@@ -212,6 +235,16 @@ run() { # dry|live
   if [[ "${1:-}" == "dry" ]]; then
     extra="--dry-run"
   fi
+  issue_state=closed
+  issue_reason=completed
+  case "$GH_CLOSE_MODE" in
+    fails|needs-close) issue_state=open; issue_reason=null ;;
+    not-planned) issue_reason=not_planned ;;
+  esac
+  jq -n --arg state "$issue_state" --arg reason "$issue_reason" '
+    {number:9,repository_url:"https://api.github.com/repos/o/r",updated_at:"2026-11-02T00:00:00Z",
+     state:$state,state_reason:$reason,labels:[{name:"state:review"},{name:"review:approved"}]}
+  ' >"$TMP/issue.json"
   : >"$GH_LOG"
   : >"$GH_UPDATE_LOG"
   : >"$GH_MERGE_LOG"
@@ -224,6 +257,7 @@ run() { # dry|live
     GH_PR_BODY="$GH_PR_BODY" \
     GH_COMMENTS_JSON="$COMMENTS" \
     GH_ISSUE_LABELS="$GH_ISSUE_LABELS" \
+    GH_CLOSE_MODE="$GH_CLOSE_MODE" GH_ISSUE_JSON="$TMP/issue.json" \
     GH_LINKED_ISSUE="$GH_LINKED_ISSUE" \
     GH_LINKED_LABELS="$GH_LINKED_LABELS" \
     GH_UPDATE_RC="$GH_UPDATE_RC" \
@@ -297,6 +331,44 @@ if [[ "$rc" -eq 0 && -z "$update_log" && "$merge_log" != *"rebase"* && "$merge_l
   ok
 else
   bad "pinned merge rc=$rc merge=$merge_log update=$update_log out=$out"
+fi
+
+# A failed issue close must leave its review state and return a failure.
+reset_case
+GH_CLOSE_MODE=fails
+run live
+if [[ "$rc" -ne 0 && "$out" == *"could not verify issue #9 closed as completed"* &&
+      "$log" == *"issue close 9 --repo o/r --reason completed"* && "$log" != *"method POST repos/o/r/issues/9/labels"* ]]; then
+  ok
+else
+  bad "failed post-merge closure rc=$rc out=$out"
+fi
+
+reset_case
+GH_CLOSE_MODE=not-planned
+run live
+if [[ "$rc" -ne 0 && "$log" != *"issue close 9"* && "$log" != *"method POST repos/o/r/issues/9/labels"* ]]; then
+  ok
+else
+  bad "post-merge closure reason rc=$rc out=$out"
+fi
+
+reset_case
+GH_CLOSE_MODE=needs-close
+run live
+if [[ "$rc" -eq 0 && "$out" == *"issue #9 → state:done"* && "$log" == *"issue close 9 --repo o/r --reason completed"* ]]; then
+  ok
+else
+  bad "post-merge closure rc=$rc out=$out"
+fi
+
+reset_case
+GH_CLOSE_MODE=parent-read-fails
+run live
+if [[ "$rc" -eq 0 && "$out" == *"issue #9 → state:done"* && "$out" == *"parent reconciliation needs a retry"* ]]; then
+  ok
+else
+  bad "post-merge parent lookup failure rc=$rc out=$out"
 fi
 
 # --- behind: merge base into the head, round 1, then QA and review again ---

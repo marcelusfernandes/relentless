@@ -119,9 +119,13 @@ What happens next:
 
 1. Milestone + understanding epic, then sub-issues.
 2. An implementer branch and a PR. A separate worktree is used only when `layers.worktrees` is on.
-3. The wave stops at `state:review`. A human merges, and the issue moves to `state:done` once the PR is merged. A fresh bootstrap leaves every layer off, so this is the whole loop. A new config's `merge.default` is `human` unless you set `auto`, and `merge:auto` still does nothing while `layers.merge` is off.
+3. The wave stops at `state:review`. A human merges, and the orchestrator reconciles the issue to `state:done` once GitHub shows it closed as completed. A fresh bootstrap leaves every layer off, so this is the whole loop. A new config's `merge.default` is `human` unless you set `auto`, and `merge:auto` still does nothing while `layers.merge` is off.
 
-For an unambiguous resolution without code, the orchestrator posts the answer and evidence on the issue, then runs `core/scripts/complete-issue.sh --repo OWNER/NAME --issue N`. The helper verifies GitHub closure as completed with `state:done` and can finish an open issue already labeled `state:done`. Pending decisions and active linked work block this route. A label-only change to `state:done` through `set-state.sh` requires an issue already closed as completed.
+For an unambiguous resolution without code, the orchestrator posts the verified outcome and evidence with `core/scripts/comment-agent.sh --repo OWNER/NAME --issue N --body-file PATH`. On an open issue the supplied body starts with `<!-- relentless:completion -->` on its own line, followed by the substantive result. Use a trusted repository identity and post after the latest plan or decision. Then run `core/scripts/complete-issue.sh --repo OWNER/NAME --issue N`. The helper verifies GitHub closure as completed with `state:done` and can finish an open issue already labeled `state:done`. Pending decisions and active linked work block this route. A label-only change to `state:done` through `set-state.sh` requires an issue already closed as completed.
+
+After an external merge closes an issue, or a person closes it as completed, run `core/scripts/reconcile-issue.sh --repo OWNER/NAME --issue N`. It repairs stale or missing state labels and reevaluates the native epic parent. It preserves workflow decisions, review labels, and other closure reasons. The orchestrator checks recent closures in the managed repository after the last successful synchronization. See [closure discovery and checkpoints](docs/harness-profiles.md#reconciling-external-closures).
+
+`core/scripts/close-epic.sh --repo OWNER/NAME --epic N` verifies that every native child in the same repository is closed as completed. Pending decisions, blocking or conflicting review state, active linked pull requests, and incomplete checklists prevent automatic closure. A child closed as `not_planned` or `duplicate` requires manual evaluation of the epic.
 
 Optional layers run only when that switch is true. Each layer's text is `agents/layers/<layer>.md` (copied to `.relentless/layers/` while the layer is on):
 

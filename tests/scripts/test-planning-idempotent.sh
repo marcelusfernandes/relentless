@@ -429,11 +429,11 @@ test_new_epic_is_linked() {
     bad "new epic was not linked to the goal"
     return
   fi
-  if jq -e '.labels | any(.name=="epic")' "$STATE/issues/100.json" >/dev/null \
+  if jq -e '(.labels | any(.name=="epic")) and (.body | startswith("Parent: #1\n\n"))' "$STATE/issues/100.json" >/dev/null \
     && jq -r '.body' "$STATE/issues/100.json" | grep -F 'parent=1 key=epic' >/dev/null; then
     ok
   else
-    bad "new epic missing epic label or key marker"
+    bad "new epic missing epic label, parent reference or key marker"
     return
   fi
   run create-epic.sh "${EPIC_ARGS[@]}"

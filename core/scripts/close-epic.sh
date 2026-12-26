@@ -1,42 +1,37 @@
 #!/usr/bin/env bash
-# close-epic.sh — close an epic only when every sub-issue is closed.
-# Usage: close-epic.sh --repo OWNER/NAME --epic N [--force]
+# Close an epic after verifying completion of its native sub-issues.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
-REPO="" EPIC="" FORCE=0
+usage() { echo "Usage: $(basename "$0") --repo OWNER/NAME --epic N"; }
 
-usage() {
-  echo "Usage: $(basename "$0") --repo OWNER/NAME --epic N [--force]"
-}
-
+REPO="" EPIC=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --repo) REPO="${2:-}"; shift 2 ;;
-    --epic) EPIC="${2:-}"; shift 2 ;;
-    --force) FORCE=1; shift ;;
+    --repo) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; REPO="$2"; shift 2 ;;
+    --epic) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; EPIC="$2"; shift 2 ;;
+    --force) die "--force is unsupported; epic closure requires verified completion" ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown: $1" >&2; usage; exit 2 ;;
+    *) usage >&2; exit 2 ;;
   esac
 done
+[[ "$REPO" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$ && "$EPIC" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; }
 
-[[ -n "$REPO" && -n "$EPIC" ]] || { usage; exit 2; }
+endpoint="repos/${REPO}/issues/${EPIC}"
+issue="$(gh api "$endpoint")" || die "could not read ${REPO}#${EPIC}"
+jq -e --argjson epic "$EPIC" '
+  .number == $epic and .pull_request == null and any(.labels[]; .name == "epic")
+' <<<"$issue" >/dev/null || die "${REPO}#${EPIC} is not an issue labeled epic"
 
-LABELS="$(gh api "repos/${REPO}/issues/${EPIC}" --jq '[.labels[].name] | join(",")')"
-echo "$LABELS" | grep -qw epic || die "#${EPIC} is not labeled epic"
+"${SCRIPT_DIR}/reconcile-issue.sh" --repo "$REPO" --issue "$EPIC" --local-only
+issue="$(gh api "$endpoint")" || die "could not verify closure of ${REPO}#${EPIC}"
+jq -e '
+  .state == "closed" and .state_reason == "completed" and any(.labels[]; .name == "epic")
+  and ([.labels[].name | select(startswith("state:"))] == ["state:done"])
+' <<<"$issue" >/dev/null || die "could not confirm ${REPO}#${EPIC} closed as a completed epic with state:done"
 
-OPEN_SUBS="$(gh api "repos/${REPO}/issues/${EPIC}/sub_issues?per_page=100" \
-  --jq '[.[] | select(.state=="open") | "#\(.number) \(.title)"] | .[]' 2>/dev/null || true)"  # intentional fail-soft
-
-if [[ -n "$OPEN_SUBS" && "$FORCE" -eq 0 ]]; then
-  echo "refuse: epic #${EPIC} still has open sub-issues:" >&2
-  printf '%s\n' "$OPEN_SUBS" | while IFS= read -r line; do echo "  $line" >&2; done
-  exit 1
+if ! "${SCRIPT_DIR}/reconcile-issue.sh" --repo "$REPO" --issue "$EPIC"; then
+  echo "warning: ${REPO}#${EPIC} is completed; parent reconciliation needs a retry" >&2
 fi
-
-gh issue close "$EPIC" --repo "$REPO" --reason completed
-# Best-effort state:done
-"${SCRIPT_DIR}/set-state.sh" --repo "$REPO" --issue "$EPIC" --state "done" 2>/dev/null || true  # intentional fail-soft
-echo "closed epic #${EPIC}"

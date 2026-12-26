@@ -47,11 +47,13 @@ core/scripts/create-issue.sh --repo OWNER/NAME \
 # Or link an existing issue
 core/scripts/add-sub-issue.sh --repo OWNER/NAME --parent N --child M
 
-# Close epic only when every sub-issue is closed
+# Close epic after every native sub-issue is closed as completed
 core/scripts/close-epic.sh --repo OWNER/NAME --epic N
 ```
 
 `add-sub-issue` uses REST `POST .../issues/{parent}/sub_issues` with `sub_issue_id` = child's **database id** (integer JSON via `--input`). `gh` may lack `--parent`.
+
+Automatic closure requires native children in the same repository and no pending decision, blocking or conflicting review state, active linked PR, or incomplete checklist on the epic or its children. A child closed as `not_planned` or `duplicate` requires manual evaluation of the epic.
 
 ## Sub-issue authoring (apollo task + lohra sections)
 

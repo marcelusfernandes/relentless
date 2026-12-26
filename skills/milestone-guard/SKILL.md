@@ -18,7 +18,7 @@ Fails when:
 - issues not linked as native sub-issues of that epic (unless labeled `orphan:ok`)
 
 Orchestrators **must not close** a milestone when these checks exit non-zero.
-Close the epic with `close-epic.sh` only after all sub-issues are closed.
+Close the epic with `close-epic.sh` once every native sub-issue in the same repository is closed as completed and the epic closure guards pass.
 
 ## Outcome shape
 See `core/templates/milestone-outcome.md` (deliverable / validates-with / depends-on + exit criterion).

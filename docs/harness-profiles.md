@@ -96,7 +96,7 @@ After isolated review returns `approved` and `apply-review-verdict.sh` records i
 ```bash
 core/scripts/merge-if-ready.sh --repo OWNER/NAME --pr N --issue N
 ```
-- `merge:auto` (or config default auto): wait CI green on head SHA → **retarget open PRs stacked on the head branch** → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows (delete branch only if no dependents remain) → `state:done` → close issue. Do not merge without `--match-head-commit`. The script refuses while `human:pending` is open. A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), with up to two attempts. Each successful update requires QA (when enabled) and review again on the new head.
+- `merge:auto` (or config default auto): wait CI green on head SHA → **retarget open PRs stacked on the head branch** → `gh pr merge --match-head-commit <reviewed head SHA>` with the method the repo allows (delete branch only if no dependents remain) → verify issue closure as completed → reconcile `state:done` and the native epic parent. Do not merge without `--match-head-commit`. The script refuses while `human:pending` is open. A behind or conflicting head is updated by merging the base into the PR branch (never rebase, never force-push), with up to two attempts. Each successful update requires QA (when enabled) and review again on the new head.
 - `merge:human`: post 🤖 ready-to-merge and wait for a person.
 
 When Actions reports quota exhaustion, the merge gate can run configured local checks on the approved head. Review still needs passing test evidence for that SHA before the flow can reach the fallback. See [ADR 0003](decisions/adr/0003-ci-quota-local-checks.md) for the merge policy.
@@ -131,6 +131,35 @@ Agents share the human's GitHub identity. There is no marker file or env token t
 `merge-if-ready` posts `blocked: ADR accepted without a verified decision-request` and exits non-zero, without merging, when the diff has an accepted ADR and neither the linked issue nor its native sub-issue parent has a human record (`relentless:author=human` for `decider.name` and `relentless:decision`). Body lines such as `Parent:` / `Epic:` / `Part of #N`, and an issue cited only inside the ADR, do not count. `merge:auto` and `merge:human` both stop.
 
 If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat. While the issue is awaiting a decision, move on to another ready issue. After the human answers, the orchestrator resumes from the latest human comment and uses `clear-answered-pending.sh` if both labels remain. The helper checks their order in the issue timeline.
+
+## Reconciling external closures
+
+At the start of a wave or on resume, use the managed repository's last successful reconciliation as the lower bound. Capture an upper bound before querying. Use UTC timestamps with the same format for both bounds, for example `2026-07-22T14:00:00Z`. The closed-issues endpoint's `since` filter uses the update time, so also compare `closed_at` and exclude pull requests.
+
+With `repo`, `since`, and `until` set for the wave, the following Bash command lists the candidate issue numbers. It needs `gh` authenticated for the managed repository and `jq`.
+
+```bash
+set -o pipefail
+gh api --paginate --method GET "repos/${repo}/issues" \
+  -f state=closed -f since="$since" -f per_page=100 |
+  jq -ers --arg since "$since" --arg until "$until" '
+    if length > 0 and all(.[]; type == "array") then
+      [ .[][] | select(.pull_request == null and .state == "closed"
+                       and .state_reason == "completed"
+                       and (.closed_at | type) == "string"
+                       and .closed_at > $since and .closed_at <= $until)
+        | .number ] | unique | map(tostring) | join("\n")
+    else
+      error("could not verify the closed issues response")
+    end
+  '
+```
+
+Run `core/scripts/reconcile-issue.sh --repo "$repo" --issue N` for every result, including closed issues already marked `state:done`. Those calls can still finish a native epic parent. Advance the checkpoint to `until` after pagination and reconciliation succeed. Retain the previous checkpoint on a failed lookup so the idempotent pass can retry. Without an existing checkpoint, begin with the current wave's tracked issues and any explicitly observed recent closures. An external merge whose issue remains open needs the applicable issue workflow.
+
+To complete an unambiguous no-code outcome on an open issue, start the body file with `<!-- relentless:completion -->` on its own line and follow it with the verified outcome and evidence. Post it with `core/scripts/comment-agent.sh --repo OWNER/NAME --issue N --body-file PATH` using a repository owner, member, collaborator, or the authenticated app bot. The helper adds the agent authorship marker. Post the evidence after the latest plan or decision, then run `core/scripts/complete-issue.sh --repo OWNER/NAME --issue N`. An ambiguous outcome goes through the human decision workflow.
+
+Reconciliation preserves decision labels on closed issues, including an existing `human:pending`. A native epic can close when it has at least one child and every child in the same repository is closed as completed. A pending decision, blocking or conflicting review state, active linked PR, or incomplete checklist prevents automatic closure. A child closed for another reason requires manual evaluation of the epic.
 
 ## Git hooks in the consumer repo
 

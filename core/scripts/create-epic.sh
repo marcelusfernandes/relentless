@@ -106,6 +106,12 @@ BODY
 )
 fi
 
+# Preserve the intended goal even if GitHub accepts creation and the
+# subsequent native linking request fails. This alone never proves a link.
+if [[ -n "$GOAL" ]] && ! grep -Eq "^[[:blank:]]*Parent:[[:blank:]]*#${GOAL}[[:blank:]]*$" <<<"$BODY"; then
+  BODY="Parent: #${GOAL}"$'\n\n'"$BODY"
+fi
+
 # Resolve milestone title for gh --milestone
 MS_TITLE="$MILESTONE"
 if [[ "$MILESTONE" =~ ^[0-9]+$ ]]; then

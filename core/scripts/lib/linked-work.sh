@@ -3,6 +3,18 @@
 # and the plan checklist comment (<!-- relentless:plan -->).
 # shellcheck shell=bash
 
+# GitHub returns MERGED references even with includeClosedPrs: false. A
+# truncated or malformed set cannot establish that there is no open PR.
+no_active_closing_pr() {
+  jq -e '
+    .closedByPullRequestsReferences
+    | .totalCount == 0 or (
+        (.nodes | type) == "array" and (.nodes | length) == .totalCount
+        and all(.nodes[]; .state == "MERGED" or .state == "CLOSED")
+      )
+  ' >/dev/null
+}
+
 # Print the issue number carried by a branch named <type>/<n>-<slug>.
 # Returns 1 when the branch does not carry one.
 issue_number_from_branch() {

@@ -9,7 +9,8 @@ source "${SCRIPT_DIR}/lib/linked-work.sh"
 
 usage() {
   echo "Usage: $(basename "$0") --repo OWNER/NAME --issue N"
-  echo "Run after recording an unambiguous resolution that requires no pull request."
+  echo "For an open issue, post the result via comment-agent.sh with a body beginning"
+  echo "with <!-- relentless:completion --> on its own line, followed by the verified outcome."
 }
 
 REPO="" ISSUE=""
@@ -76,13 +77,89 @@ jq -e '
   die "refusing to complete $TARGET: sub-issues are open or their state and labels could not be verified"
 jq -e 'all(.[].labels[]; .name != "human:pending")' <<<"$subs" >/dev/null ||
   die "refusing to complete $TARGET: a sub-issue still has a pending human decision"
+jq -e --arg repo "$REPO" 'all(.[]; .state_reason == "completed" and .pull_request == null
+  and (.repository_url | ascii_downcase | endswith("/repos/" + ($repo | ascii_downcase))))' \
+  <<<"$subs" >/dev/null || die "refusing to complete $TARGET: sub-issue completion in this repository could not be verified"
 
 comments="$(read_pages "$ENDPOINT/comments?per_page=100" 'issue comments')"
 jq -e 'all(.[]; (.created_at | type) == "string" and (.body | type) == "string")' <<<"$comments" >/dev/null ||
   die "could not verify issue comments for $TARGET"
-plan="$(extract_plan_lines "$comments")"
+plan_comments="$(jq -c '
+  map(
+    (.body | split("\n") | map(rtrimstr("\r"))) as $lines
+    | select(
+        ($lines | index("<!-- relentless:plan -->")) != null
+        or ($lines[0] == "🤖 Orchestrator note"
+            and $lines[2] == "<!-- relentless:author=agent -->"
+            and $lines[3] == "<!-- relentless:comment key=plan -->")
+      )
+    | .created_at = (.updated_at // .created_at)
+    | .body += "\n<!-- relentless:plan -->"
+  )
+' <<<"$comments")"
+plan="$(extract_plan_lines "$plan_comments")"
 if grep -qE '^-[[:space:]]\[ \][[:space:]]' <<<"$plan"; then
   die "refusing to complete $TARGET: the recorded plan has unchecked items"
+fi
+
+if [[ "$(jq -r .state <<<"$initial")" == "open" ]]; then
+  last_plan_at="$(jq -r 'map(.created_at) | max // ""' <<<"$plan_comments")"
+  jq -e --arg last_plan_at "$last_plan_at" '
+    def app_bot:
+      .user.type == "Bot" and (.performed_via_github_app.slug | type) == "string"
+      and .user.login == (.performed_via_github_app.slug + "[bot]");
+    def trusted_author:
+      (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+      or app_bot;
+    def lines: split("\n") | map(rtrimstr("\r") | select(test("^\\s*$") | not));
+    def substantive: any(.[]; test("^\\s*(?:<!--|[>]|[-*] \\[[ xX]\\]|$)") | not);
+    (([ .[] | select(.body | test("(?m)^<!-- relentless:decision[ >-]"))
+               | (.updated_at // .created_at) ] + [$last_plan_at])
+      | max // "") as $last_plan_or_decision
+    | any(.[];
+        . as $comment
+        | (.body | lines) as $lines
+        | trusted_author and (.updated_at // .created_at) >= $last_plan_or_decision
+          and (($lines[0] // "") | startswith("🤖"))
+          and $lines[1] == "<!-- relentless:author=agent -->"
+          and all($lines[]; test("^<!-- relentless:(?:plan|decision|review)") | not)
+          and ($lines[3:] | substantive)
+          and (
+            $lines[2] == "<!-- relentless:completion -->"
+            or (($comment | app_bot) and $lines[0] == "🤖 Orchestrator note"
+                and (($lines[2] // "") | test("^<!-- relentless:comment key=(?!(?:plan|decision|review|status|progress|refusal)(?:-| ))[a-z0-9][a-z0-9-]{0,39} -->$"))
+                and $lines[-1] == "<!-- relentless-cloud:agent -->")
+          ))
+  ' <<<"$comments" >/dev/null ||
+    die "refusing to complete $TARGET: no agent completion comment records the outcome (see --help)"
+
+  # GitHub exposes textual child links inconsistently in timeline events. Scan the
+  # open issues so a child with an explicit parent reference cannot be missed.
+  open_issues="$(read_pages "repos/${REPO}/issues?state=open&per_page=100" 'open issues')"
+  jq -e '
+    all(.[]; (.number | type) == "number" and .state == "open"
+            and (.body == null or (.body | type) == "string")
+            and (.labels | type) == "array" and all(.labels[]; (.name | type) == "string"))
+  ' <<<"$open_issues" >/dev/null || die "could not verify open issue data for $TARGET"
+  blocker="$(jq -r --arg issue "$ISSUE" --arg plan "$plan" --argjson initial "$initial" '
+    def explicit_ref($prefix; $number):
+      test("(?im)^[ \\t]*(?:[-*] +)?(?:\\*\\*)?(?:" + $prefix
+           + ")(?:\\*\\*)?[ \\t]+#" + $number + "(?![0-9])");
+    def epic: any(.labels[]; .name == "epic");
+    first(.[] | select(.pull_request == null and (.number | tostring) != $issue)
+      | (.number | tostring) as $number
+      | select(
+          ((.body // "") | explicit_ref("Parent:"; $issue))
+          or (epic and (
+               ((.body // "") | explicit_ref("Relates to:?"; $issue))
+               or (($initial.body // "") | explicit_ref("Relates to:?"; $number))
+               or ($plan | test("(?<![[:alnum:]_/])#" + $number + "(?![0-9])"))
+             ))
+        )
+      | "#\(.number)")
+  ' <<<"$open_issues")" || die "could not verify open issue links for $TARGET"
+  [[ -z "$blocker" ]] ||
+    die "refusing to complete $TARGET: linked work $blocker is open"
 fi
 
 # The dollar-prefixed names in this query are GraphQL variables.
@@ -91,14 +168,13 @@ native_links="$(gh api graphql -f query='
   query($owner: String!, $repo: String!, $number: Int!) {
     repository(owner: $owner, name: $repo) {
       issue(number: $number) {
-        closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount }
+        closedByPullRequestsReferences(first: 100, includeClosedPrs: false) { totalCount nodes { state } }
       }
     }
   }
 ' -f owner="${REPO%/*}" -f repo="${REPO#*/}" -F number="$ISSUE")" ||
   die "could not read native pull request links for $TARGET"
-jq -e '(.errors // []) == [] and
-       .data.repository.issue.closedByPullRequestsReferences.totalCount == 0' <<<"$native_links" >/dev/null ||
+jq -ce 'select((.errors // []) == []) | .data.repository.issue' <<<"$native_links" | no_active_closing_pr ||
   die "refusing to complete $TARGET: a pull request is linked in GitHub or native links could not be verified"
 
 timeline="$(read_pages "$ENDPOINT/timeline?per_page=100" timeline)"
@@ -122,6 +198,8 @@ jq -e --arg repo "$REPO" --arg issue "$ISSUE" '
 
 # Read the labels again after scanning related work. The update sends the state
 # and labels together so a retry can reconcile even if its response was lost.
+[[ "$(read_pages "$ENDPOINT/sub_issues?per_page=100" sub-issues)" == "$subs" ]] ||
+  die "refusing to complete $TARGET: sub-issues changed while checking linked work"
 current="$(read_issue)"
 guard_issue "$current"
 jq -e --argjson initial "$initial" '
@@ -154,3 +232,7 @@ jq -e --argjson expected "$expected" '
   die "could not verify $TARGET as closed/completed with state:done and its existing labels; reconcile and retry"
 
 echo "completed $TARGET (closed/completed, state:done)"
+
+if ! "${SCRIPT_DIR}/reconcile-issue.sh" --repo "$REPO" --issue "$ISSUE"; then
+  echo "warning: $TARGET is completed; parent reconciliation needs a retry" >&2
+fi
