@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qsl
 
 import github_source as github
@@ -63,6 +64,12 @@ class Mirror:
 
 
 class BoardServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer normally reverse-resolves the host before serving. Our
+        # numeric loopback URL must be available even when DNS is unresponsive.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
     def __init__(self, port, repo=None, decisions=None):
         self.sim = Simulation()
         self.lock = threading.Lock()

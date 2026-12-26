@@ -127,6 +127,15 @@ esac
             self.assertEqual(response.status, 200)
         self.assertEqual(self.log.read_text(), "")
 
+    def test_loopback_startup_does_not_resolve_a_hostname(self):
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected hostname lookup")):
+            with launch.bind(0, [], None) as app:
+                host, port = app.socket.getsockname()
+                self.assertEqual(host, "127.0.0.1")
+                self.assertGreater(port, 0)
+                self.assertEqual((app.server_name, app.server_port), (host, port))
+                self.assertEqual(app.origin, f"http://{host}:{port}")
+
     def test_automatic_port_uses_another_socket_when_busy(self):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
