@@ -161,6 +161,24 @@ To complete an unambiguous no-code outcome on an open issue, start the body file
 
 Reconciliation preserves decision labels on closed issues, including an existing `human:pending`. A native epic can close when it has at least one child and every child in the same repository is closed as completed. A pending decision, blocking or conflicting review state, active linked PR, or incomplete checklist prevents automatic closure. A child closed for another reason requires manual evaluation of the epic.
 
+### Checking a historical issue
+
+An upgrade leaves issue history intact. To investigate an older discrepancy, set `repo` to `OWNER/NAME` and `issue` to its number. Run these read-only checks from the plugin checkout.
+
+```bash
+gh api "repos/$repo/issues/$issue" --jq '{state, state_reason, labels: [.labels[].name]}'
+core/scripts/list-linked-work.sh --repo "$repo" --issue "$issue"
+```
+
+| GitHub record | Orchestrator action |
+| --- | --- |
+| Open with `state:done` | Verify the outcome against the plan, sub-issues and PRs. Keep unfinished work open and use `set-state.sh` to restore its actual stage. For a verified result that needs no PR, post the completion evidence described above and run `complete-issue.sh`. |
+| Closed as `completed` with stale labels or an open parent epic | Run `core/scripts/reconcile-issue.sh --repo "$repo" --issue "$issue"`. Check the parent again after resolving any blockers. |
+| Closed as `not_planned` or `duplicate` | Preserve the closure reason and review its effect on the parent before closing the epic. |
+| Both `human:pending` and `human:decided` | Verify the human response and run `core/scripts/clear-answered-pending.sh --repo "$repo" --issue "$issue"`. It checks the label timeline and keeps a newer pending request. |
+
+A closed issue or an ordinary comment alone cannot resolve a pending decision. Leave an unanswered request with the decider.
+
 ## Git hooks in the consumer repo
 
 When `layers.githooks` is on, setup / `bootstrap.sh` installs `.relentless/githooks/pre-commit` and `pre-push`. A fresh bootstrap leaves the layer off. A config with no `layers` key keeps the 1.4.11 hooks. When the layer is on:

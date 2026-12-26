@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.1
+
+- The orchestrator verifies that GitHub closed an issue as completed before setting `state:done`. For work that needs no PR, `complete-issue.sh` checks the recorded outcome, pending decisions and linked work before closing the issue (#53, #54).
+- After a manual closure or external merge, `reconcile-issue.sh` repairs stale state labels on completed issues and checks whether their native parent epics can close. It preserves human decisions, review labels and other closure reasons.
+- The installation examples for Claude Code and Codex now pin v2.3.1. Existing projects can refresh plugin-managed Codex briefs with `bootstrap.sh --upgrade --apply`.
+
 ## 2.3.0
 
 - Review bundles replace diffs marked `linguist-generated` at the PR base with a path and line counts. The reviewer can check regeneration evidence without loading the generated content. A failed diff download stops the review (#30).
