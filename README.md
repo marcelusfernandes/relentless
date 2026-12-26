@@ -83,7 +83,7 @@ Setup asks:
 5. **Branch protection on main?** — **off** unless you explicitly say yes. Git hooks are the `githooks` layer and stay off on a fresh bootstrap. When that layer is on, on Codex without a sandbox those hooks are advisory (`git push --no-verify` or `git -c core.hooksPath=/dev/null ...`); branch protection is the only hard lock on `main` there.
 6. Optional first product outcome → milestone + epic after apply
 
-Setup dry-runs, then applies, commits seeds on **`chore/relentless-setup`**, and opens a PR. **Merge that PR** before relying on labels, CI, and config.
+Setup dry-runs, then applies, commits seeds on **`chore/relentless-setup`**, and opens a PR. **Merge that PR** to bring the setup files into the base branch. Bootstrap creates GitHub labels during apply.
 
 Or run the scripts yourself (same flags as the skill):
 
@@ -109,7 +109,7 @@ Plain `--apply` skips a file that already exists, except one that still carries 
   --harness both --upgrade --apply
 ```
 
-`--upgrade` does not rewrite an existing config, label, template, or workflow. A `.codex` brief (`.codex/agents/*.toml`) that still carries the `relentless:owned` marker is refreshed. That is how new orchestrator rules reach consumers. A brief without the marker is left as the repo wrote it. It still adds a missing config, the docs block, and missing core labels.
+`--upgrade` preserves existing settings and fills `checks.test` when it is missing or empty and can be detected. It leaves existing labels, templates, and workflows in place. A `.codex` brief (`.codex/agents/*.toml`) that still carries the `relentless:owned` marker is refreshed. That is how new orchestrator rules reach consumers. A brief without the marker is left as the repo wrote it. It still adds a missing config, the docs block, and missing core labels.
 
 ### 4. First product request
 
@@ -124,8 +124,8 @@ What happens next:
 Optional layers run only when that switch is true. Each layer's text is `agents/layers/<layer>.md` (copied to `.relentless/layers/` while the layer is on):
 
 - `layers.qa` — QA before review
-- `layers.review` — isolated reviewer, then a verdict
-- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green reviewed head SHA the agent may merge, pinned with `--match-head-commit`, and it will not merge while `human:pending` is open. A behind or conflicting branch is updated by merging the base into it (never rebase, never force-push), at most twice, then QA (when that layer is on) and review run again. With `merge:human` it posts ready-to-merge and waits.
+- `layers.review` — isolated reviewer, then a verdict. Entering `state:review` requires an open PR that closes the issue. When QA is enabled, review requires a passing QA section. Approval requires recorded passing tests on the PR head and a diff that preserves how the tests run.
+- `layers.merge` — `merge-if-ready`, and only together with `layers.review`. With `merge:auto` and a green reviewed head SHA the agent may merge, pinned with `--match-head-commit`, and it will not merge while `human:pending` is open. A behind or conflicting branch is updated by merging the base into it (never rebase, never force-push), with up to two attempts. After each successful update, QA (when enabled) and review run again on the new head. With `merge:human` it posts ready-to-merge and waits.
 
 You step in for **human gates**. The orchestrator posts the question on the issue (`human:pending` and `state:blocked`) and moves on. It does not end the turn with that question only in chat.
 
@@ -165,14 +165,14 @@ The marketplace catalogs do not follow a tag. Each plugin entry points at this r
 
 `.codex-plugin/plugin.json` is the plugin manifest (version, skills, hooks, agents). It has no marketplace ref. The `version` field in these files is the label on that commit. It does not select a tag.
 
-An add or update with no ref follows the repository's default branch. For this repo that branch is `main`, so installs and updates get whatever is on `main`, not the `v2.0.0` tag. Claude Code documents this: `owner/repo` with no `#ref` clones the default branch, and `claude plugin marketplace update` refreshes that ref (the default branch, when you did not pin one). Codex documents `marketplaces.<name>.ref` as optional; with it unset, the marketplace is not pinned to a tag.
+An add or update with no ref follows the repository's default branch. For this repo that branch is `main`, so unpinned installs and updates follow `main`. Claude Code documents this: `owner/repo` with no `#ref` clones the default branch, and `claude plugin marketplace update` refreshes that ref (the default branch, when you did not pin one). Codex documents `marketplaces.<name>.ref` as optional; with it unset, the marketplace is not pinned to a tag.
 
 The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_HOME`, `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` wrote `ref = "v2.0.0"` under `[marketplaces.relentless]` and fetched commit `dd05dc2` (version 2.0.0). The Claude Code `#ref` pin comes from Claude Code's marketplace docs and was not tested against this repo.
 
 **Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
 
 ```bash
-claude plugin marketplace add marcelusfernandes/relentless#v2.0.0
+claude plugin marketplace add marcelusfernandes/relentless#v2.2.0
 ```
 
 `owner/repo@ref` is the same pin. `claude plugin marketplace update` then refreshes that ref (the latest commit of the branch or tag), not `main`. Pinning with a full 40-character commit SHA needs Claude Code v2.1.324 or later. Because the plugin source inside the catalog is `./`, the pin is the marketplace checkout. There is no second pin on the plugin entry.
@@ -180,16 +180,16 @@ claude plugin marketplace add marcelusfernandes/relentless#v2.0.0
 **Codex CLI (0.165).** Pin on add. `codex plugin marketplace add --help` on codex-cli 0.165.0 describes `<SOURCE>` as a local path, `owner/repo[@ref]`, an HTTPS Git URL, or an SSH Git URL, and `--ref <REF>` as the Git ref to fetch:
 
 ```bash
-codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0
+codex plugin marketplace add marcelusfernandes/relentless --ref v2.2.0
 ```
 
-`marcelusfernandes/relentless@v2.0.0` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
+`marcelusfernandes/relentless@v2.2.0` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
 
 ```toml
 [marketplaces.relentless]
 source_type = "git"
 source = "https://github.com/marcelusfernandes/relentless"
-ref = "v2.0.0"
+ref = "v2.2.0"
 ```
 
 That is not the pin v1.4.11 wrote for you. That release appended a block to the consumer project's `.codex/config.toml`, marked `# Relentless Codex pin`, with `ref = "v1.4.11"` and a `[plugins."relentless@relentless"]` table. Codex reinstalls that ref into the shared plugin cache, so `bootstrap --upgrade` (harness `codex` or `both`) removes the marker comment, the companion comment, and those two tables. A pin you write yourself, without the `# Relentless Codex pin` comment, is left in place. `--upgrade` only edits `.codex/config.toml` in the consumer workdir, so a pin in `~/.codex/config.toml` is not removed. A pin you set with `--ref` or `@ref` does not use that comment, so `--upgrade` leaves it alone.
@@ -217,7 +217,7 @@ Installing the plugin alone is not enough. Prefer **Getting started → Set up**
 | **Labels** | Creates missing core labels only (`state:*`, `human:pending`, `human:decided`, `epic`). Never edits an existing label. |
 | **Layers** | A fresh bootstrap leaves every layer off. A config with no `layers` key keeps the 1.4.11 layers on, including githooks. Inside `layers`, a switch runs only when it is true. Enabled layer files are copied from `agents/layers/<layer>.md` to `.relentless/layers/`. A file that still has the `relentless:owned` marker is refreshed; a file without it is left as the repo wrote it. `merge:auto` has no effect while `layers.merge` is off: `merge-if-ready` exits with `merge layer is off; merge:auto has no effect` and does not merge. |
 | **Branch protection** | **Off** unless you pass `--branch-protection` after an explicit yes in setup. Fail-soft if the token cannot admin the repo. When the githooks layer is on, on Codex without a sandbox those git hooks are advisory (`git push --no-verify` or `git -c core.hooksPath=/dev/null ...`); branch protection is the only hard lock on `main` there. |
-| **Actions minutes** | Private and organization repositories have GitHub Actions minute limits. When the quota or spending limit is exhausted, `merge-if-ready` runs the configured checks locally on the PR head and notes the result on the PR. With `merge:auto`, if those checks pass and the head SHA is stable, it may merge without a human. `merge:human` still waits for a person. A self-hosted runner is how to keep real Actions CI. With no test command, the issue stops at `human:pending` and nothing is merged. |
+| **Actions minutes** | After approval on the current head, `merge-if-ready` can fall back to local checks if Actions reports quota exhaustion. A passing run can satisfy the merge check for `merge:auto`. `merge:human` still waits for a person. If quota exhaustion also prevents recording passing tests for review, the flow stops at the approval gate before the fallback. If the fallback runs and finds no local test command, it requests a decision. |
 
 Setup then commits seeds on `chore/relentless-setup` and opens a PR (empty repos may seed `main` first). **Merge that PR.**
 
@@ -225,7 +225,7 @@ Setup then commits seeds on `chore/relentless-setup` and opens a PR (empty repos
 
 Agents use the same GitHub account as the decider, so they must not record decisions themselves.
 
-- New ADRs stay **proposed**. Agents never add `human:pending` or `human:decided` for the human, and they never record the human's answer.
+- New ADRs stay **proposed** until the human decides. The orchestrator posts the options and recommendation and marks the issue `human:pending` and `state:blocked`. Only the human or the hook relaying the human’s answer records the decision.
 - **Claude:** the human's typed answer can be recorded by the UserPromptSubmit hook.
 - **Codex:** commands have no TTY, even in the interactive TUI. The human answers on the issue, outside the agent session.
 - If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat.
@@ -257,7 +257,9 @@ Ask the agent for a product outcome (see [Getting started → First product requ
 
 Implement → **stop at `state:review`**. QA, review, and merge run only when those layers are on. A `merge:auto` label does nothing while `layers.merge` is off.
 
-After `human:decided`, resume from the latest human comment. `list-linked-work.sh` prints sub-issues, linked pull requests, and the plan checklist recorded by `record-plan.sh`. `create-issue.sh --parent` returns a sub-issue that already has the same title. `open-pr.sh` returns the open pull request for that issue, and a branch named `<type>/<n>-<slug>` includes `Closes #n`.
+After `human:decided`, resume from the latest human comment. If `human:pending` remains, the orchestrator runs `clear-answered-pending.sh`, which checks the label history before removing it. Run `list-linked-work.sh` before creating sub-issues or PRs to see existing work and the checklist saved by `record-plan.sh`.
+
+`create-milestone.sh` reuses an exact title. With an existing goal issue, pass `--goal N` to `create-epic.sh` to create or reuse the linked epic. `create-issue.sh --parent` reuses a matching `--key` (the title slug by default) under the parent or a sibling epic of the same goal. `open-pr.sh` reuses an open PR for the head branch or issue. A new PR gets `Closes #N` when the issue comes from `--issue N` or the branch name `<type>/<n>-<slug>`.
 
 Harness profiles: **`docs/harness-profiles.md`**. Plan / backlog: **`docs/PLAN.md`**.
 

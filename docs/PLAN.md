@@ -228,9 +228,4 @@ Shipped against §1 inventory:
 
 ## 15. Future evolution — native issue dependencies
 
-Plan only. Not implemented in this release.
-
-- Native GitHub issue dependencies (blocked-by).
-- A `next-ready` script that lists issues whose blockers are all closed.
-
-Until that ships, dependencies stay in prose (`## Dependencies` / `Blocked by:` in issues). That convention is what dogfood used.
+Relentless 2.2.0 ships `ready-issues.sh`, which lists eligible `state:todo` issues and checks same-repo references on `Blocked by:` lines. `stalled-issues.sh` reports stalled work for the orchestrator to inspect. Both helpers are read-only. Native GitHub issue dependencies remain planned.
