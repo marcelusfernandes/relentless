@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="board-token" content="__TOKEN__">
+  <meta name="board-repo" content="__REPO__">
+  <meta name="cloud-decisions" content="__CLOUD__">
+  <title>Relentless · Quadro local</title>
+  <link rel="stylesheet" href="/board.css">
+  <link rel="icon" href="/mark.svg">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<div id="app">
+  <button id="shade" aria-label="Fechar navegação" data-action="sidebar" hidden></button>
+  <aside id="side">
+    <div class="brand"><img src="/mark.svg" width="27" height="27" alt="">Relentless</div>
+    <nav id="nav" aria-label="Projeto"></nav>
+    <section class="milestones"><h2>Milestones</h2><div id="milestones"></div></section>
+    <div class="space"></div>
+    <div id="simulator"></div>
+    <div class="server"><span class="light"></span> Servidor local <small id="port"></small></div>
+  </aside>
+  <main>
+    <header>
+      <button class="icon" data-action="sidebar" aria-label="Alternar navegação" title="Alternar navegação" data-icon="sidebar"></button>
+      <span class="separator"></span>
+      <div class="crumb">
+        <img id="mobile-brand" src="/mark.svg" width="21" height="21" alt="">
+        <span data-icon="folder"></span>
+        <span id="repo"><span id="owner"></span><span id="project"></span></span>
+        <span id="repo-arrow" data-icon="chevron"></span>
+        <select id="repo-picker" aria-label="Repositório do GitHub"></select>
+      </div>
+      <div class="space"></div>
+      <div class="source" role="group" aria-label="Fonte de dados">
+        <button data-source="demo"><span data-icon="flask"></span>Simulação</button>
+        <button data-source="github"><span data-icon="github"></span>GitHub</button>
+      </div>
+      <span class="separator"></span>
+      <button class="icon" id="refresh" aria-label="Atualizar quadro" title="Atualizar quadro" data-action="refresh" data-icon="refresh"></button>
+    </header>
+    <div id="tools">
+      <div class="heading"><h1 id="title">Quadro</h1><span class="total" id="count"></span></div>
+      <div class="space"></div>
+      <button id="playMobile" data-action="play" class="small outline" hidden></button>
+      <label class="search"><span data-icon="search"></span><input type="search" id="search" placeholder="Buscar issues" aria-label="Buscar issues"><kbd>/</kbd></label>
+      <div class="filter-wrap">
+        <button class="outline" data-action="filter" id="filter" aria-label="Filtros" aria-expanded="false" aria-controls="filters"><span data-icon="filter"></span><span class="hide-mobile">Filtros</span><span class="marker" hidden></span></button>
+        <div class="popup" id="filters" hidden></div>
+      </div>
+      <button class="primary" id="new" data-action="create"><span data-icon="plus"></span>Nova issue</button>
+    </div>
+    <div id="context" hidden></div>
+    <div id="notice" role="status" hidden></div>
+    <section id="content" aria-label="Issues"></section>
+    <footer>
+      <button id="recent" data-action="activity"></button>
+      <span id="sync"></span>
+    </footer>
+  </main>
+</div>
+<dialog id="drawer" aria-label="Detalhes da issue"></dialog>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toast" role="status" popover="manual" hidden></div>
+</body>
+</html>

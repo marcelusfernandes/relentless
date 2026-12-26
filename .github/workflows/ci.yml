@@ -9,6 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Local board and launcher
+        run: |
+          python3 -B -m unittest discover -s core/board
+          node --input-type=module --check < core/board/app.js
+          node --check core/board/markdown.mjs
+          node --test core/board/test_stage_time.mjs
       - name: Hook, decision, and git-hook tests
         run: |
           bash tests/hooks/test-hooks.sh
@@ -117,6 +123,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Local board and launcher
+        run: python3 -B -m unittest discover -s core/board
       - name: All suites on /bin/bash
         run: |
           /bin/bash tests/hooks/test-hooks.sh

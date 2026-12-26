@@ -11,6 +11,9 @@ import time
 import unittest
 from urllib.request import ProxyHandler, build_opener
 
+from unittest.mock import patch
+
+import launch
 from launch import from_remote
 
 
@@ -124,6 +127,38 @@ esac
             self.assertEqual(response.status, 200)
         self.assertEqual(self.log.read_text(), "")
 
+    def test_automatic_port_uses_another_socket_when_busy(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            busy = listener.getsockname()[1]
+            with patch.object(launch, "DEFAULT_PORT", busy), launch.bind(None, [], None) as app:
+                self.assertEqual(app.server_address[0], "127.0.0.1")
+                self.assertNotEqual(app.server_port, busy)
+
+    def test_browser_uses_actual_listening_url_unless_suppressed(self):
+        with patch.object(launch, "BoardServer") as server, patch.object(launch.threading, "Thread") as thread:
+            server.return_value.origin = "http://127.0.0.1:49123"
+            launch.main(["--demo", "--no-browser"])
+            thread.assert_not_called()
+            launch.main(["--demo"])
+            thread.assert_called_once_with(target=launch.open_browser,
+                                           args=("http://127.0.0.1:49123/",), daemon=True)
+            thread.return_value.start.assert_called_once()
+
+    def test_canonical_repo_and_cloud_gate_are_scoped(self):
+        with patch.object(launch, "capture", return_value="--paginate --slurp"), \
+                patch.object(launch.Client, "repository", return_value={"full_name": "Org/First"}):
+            self.assertEqual(launch.check_github(["org/first"]), {"org/first": "Org/First"})
+            with self.assertRaises(ValueError):
+                launch.check_github(["org/other"])
+        url = self.serve("--repo", "Org/First", "--repo", "Org/Second",
+                         "--cloud-decisions", "org/second", "--decider-id", "11", "--request-bot-id", "22")
+        with build_opener(ProxyHandler({})).open(url, timeout=5) as response:
+            html = response.read().decode()
+        self.assertIn('name="cloud-decisions" content="Org/Second"', html)
+        self.assertIn('name="board-repo" content="Org/First,Org/Second"', html)
+
     def test_repeated_explicit_repos_use_gh_api(self):
         self.serve("--repo", "Org/First", "--repo", "Org/Second")
         calls = self.log.read_text().splitlines()
@@ -173,6 +208,9 @@ printf '%s\\n' '--paginate'
     def test_incompatible_modes_and_incomplete_cloud_config_are_rejected(self):
         for args in (
             ("--demo", "--repo", "Org/First"),
+            ("--repo", "Org/First", "--cloud", "Org/First", "--decider-id", "2", "--request-bot-id", "3"),
+            ("--repo", "Org/First", "--cloud-decisions", "Org/First", "--decider-id", "2", "--request-bot-id", "2"),
+            ("--demo", "--port", "70000"),
             ("--cloud-decisions", "Org/First", "--decider-id", "2", "--request-bot-id", "3"),
             ("--repo", "Org/First", "--cloud-decisions", "Org/Second",
              "--decider-id", "2", "--request-bot-id", "3"),
