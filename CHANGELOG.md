@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+
+- The local issue board is available through `/relentless:board` in Claude Code, the Relentless `board` skill in Codex and `core/scripts/board.sh` from a project checkout (#57). It can detect GitHub's `origin`, show multiple explicitly configured repositories or run a standalone demo.
+- GitHub views are read-only by default. A configured Relentless Cloud project can opt in to comments and confirmed decisions. The board runs locally with Python 3.9+ and does not require bootstrap. [Board guide](core/board/README.md)
+- Installation examples now pin `v2.4.0`. The README documents marketplace updates and how to refresh plugin-managed files in existing projects.
+
 ## 2.3.1
 
 - The orchestrator verifies that GitHub closed an issue as completed before setting `state:done`. For work that needs no PR, `complete-issue.sh` checks the recorded outcome, pending decisions and linked work before closing the issue (#53, #54).

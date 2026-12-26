@@ -2,7 +2,19 @@
 
 Reusable **agent workflow plugin** for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex CLI](https://github.com/openai/codex) (verified against **codex-cli 0.165.x**): GitHub issues and milestones as product outcomes, human decision gates, and a configurable merge policy. Isolated review and agent auto-merge run only when those layers are on. A fresh bootstrap leaves every layer off, so the wave stops at `state:review` and a human merges.
 
-Do **not** copy plugin `agents/` or `skills/` into consumer repos — install the plugin, then **set up the repo**.
+Install the plugin and set up the repo to run the agent workflow. The local board works without repo setup.
+
+## Local issue board
+
+Open the board in your project with **`/relentless:board`** in Claude Code, or ask Codex to open the local board with the Relentless **`board`** skill. From your project checkout, the same launcher works in either harness:
+
+```bash
+"$RELENTLESS_ROOT/core/scripts/board.sh"
+```
+
+The launcher detects a GitHub `origin` in your Git checkout and opens the board at `http://127.0.0.1:4782/` when the port is free. Repeat `--repo OWNER/REPO` to list multiple projects. Use `--demo` to try the board without GitHub, `--no-browser` to print the URL without opening it, or `--port 4783` to choose another port. The board requires Python 3.9+ and a modern browser. Live repositories require an authenticated `gh` with access to those repositories and support for `gh api --paginate --slurp`.
+
+GitHub issues open in read-only mode by default. Comments and confirmed decisions are opt-in for a configured Relentless Cloud project. The board runs without bootstrap. [Board guide](core/board/README.md)
 
 ## Getting started
 
@@ -102,6 +114,8 @@ What bootstrap seeds: see [Prepare a consumer repo](#prepare-a-consumer-repo-req
 
 ### Upgrade an existing consumer (1.4.9+)
 
+[Update the plugin](#update-to-240) first and point `RELENTLESS_ROOT` at the updated install. Run the setup upgrade below to refresh a previously bootstrapped project's Relentless-managed files.
+
 Plain `--apply` skips a file that already exists, except one that still carries the `relentless:owned` marker: that file is refreshed. `--upgrade` does the same refresh, and it also removes a legacy Codex marketplace pin (see [Marketplace and versions](#marketplace-and-versions)).
 
 ```bash
@@ -178,7 +192,7 @@ The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_H
 **Claude Code.** Pin the marketplace to a branch, tag, or commit when you add it. A tag pin:
 
 ```bash
-claude plugin marketplace add marcelusfernandes/relentless#v2.3.1
+claude plugin marketplace add marcelusfernandes/relentless#v2.4.0
 ```
 
 `owner/repo@ref` is the same pin. `claude plugin marketplace update` then refreshes that ref (the latest commit of the branch or tag), not `main`. Pinning with a full 40-character commit SHA needs Claude Code v2.1.324 or later. Because the plugin source inside the catalog is `./`, the pin is the marketplace checkout. There is no second pin on the plugin entry.
@@ -186,19 +200,43 @@ claude plugin marketplace add marcelusfernandes/relentless#v2.3.1
 **Codex CLI (0.165).** Pin on add. `codex plugin marketplace add --help` on codex-cli 0.165.0 describes `<SOURCE>` as a local path, `owner/repo[@ref]`, an HTTPS Git URL, or an SSH Git URL, and `--ref <REF>` as the Git ref to fetch:
 
 ```bash
-codex plugin marketplace add marcelusfernandes/relentless --ref v2.3.1
+codex plugin marketplace add marcelusfernandes/relentless --ref v2.4.0
 ```
 
-`marcelusfernandes/relentless@v2.3.1` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
+`marcelusfernandes/relentless@v2.4.0` is the same pin. The config equivalent is `marketplaces.<name>.ref` (a branch, tag, or commit) in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml` (Codex loads project config only for a trusted project):
 
 ```toml
 [marketplaces.relentless]
 source_type = "git"
 source = "https://github.com/marcelusfernandes/relentless"
-ref = "v2.3.1"
+ref = "v2.4.0"
 ```
 
 That is not the pin v1.4.11 wrote for you. That release appended a block to the consumer project's `.codex/config.toml`, marked `# Relentless Codex pin`, with `ref = "v1.4.11"` and a `[plugins."relentless@relentless"]` table. Codex reinstalls that ref into the shared plugin cache, so `bootstrap --upgrade` (harness `codex` or `both`) removes the marker comment, the companion comment, and those two tables. A pin you write yourself, without the `# Relentless Codex pin` comment, is left in place. `--upgrade` only edits `.codex/config.toml` in the consumer workdir, so a pin in `~/.codex/config.toml` is not removed. A pin you set with `--ref` or `@ref` does not use that comment, so `--upgrade` leaves it alone.
+
+### Update to 2.4.0
+
+The update commands were tested with Codex CLI 0.173 and Claude Code 2.1.356.
+
+**Codex CLI.** For an unpinned install, refresh the marketplace and check the version:
+
+```bash
+codex plugin marketplace upgrade relentless
+codex plugin list --marketplace relentless --json
+```
+
+For a manual pin, edit `ref = "v2.4.0"` under `[marketplaces.relentless]` in the config where you set the pin, then run the same commands.
+
+**Claude Code.** For an unpinned install, refresh the marketplace and update the installed plugin:
+
+```bash
+claude plugin marketplace update relentless
+claude plugin update relentless@relentless --scope user
+```
+
+Use `--scope project` or `--scope local` if that is where you installed the plugin. For a manual pin, edit `extraKnownMarketplaces.relentless.source.ref` to `v2.4.0` in the settings for the marketplace's scope, then synchronize that catalog with `claude plugin marketplace add marcelusfernandes/relentless#v2.4.0` in the same scope. Run the plugin update in the plugin's install scope. Restart Claude Code and check the install path with `claude plugin list --json`.
+
+For both harnesses, check that `RELENTLESS_ROOT` points to the updated install. Run `"$RELENTLESS_ROOT/core/scripts/board.sh" --demo` as a smoke test. For an already bootstrapped project, see [Upgrade an existing consumer](#upgrade-an-existing-consumer-149).
 
 ### 6. Troubleshooting
 
@@ -213,7 +251,7 @@ That is not the pin v1.4.11 wrote for you. That release appended a block to the 
 
 ## Prepare a consumer repo (required)
 
-Installing the plugin alone is not enough. Prefer **Getting started → Set up** (`/relentless:setup` or skill `setup`). Low-level: `"$RELENTLESS_ROOT"/core/scripts/bootstrap.sh` (see above).
+For the agent workflow, use **Getting started → Set up** (`/relentless:setup` or skill `setup`). Low-level: `"$RELENTLESS_ROOT"/core/scripts/bootstrap.sh` (see above).
 
 ### What setup / bootstrap does
 
