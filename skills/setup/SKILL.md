@@ -75,7 +75,7 @@ cd "$WORKDIR"
 
 ## Commit + PR
 
-Unless the repo was empty and bootstrap already pushed `main`, create the setup branch and commit. This example stages the fresh bootstrap files and prompts for hunks in pre-existing files. Stage any additional files created by enabled layers individually after reviewing the bootstrap output.
+Unless the repo was empty and bootstrap already pushed `main`, create the setup branch and commit. The example assumes a clean checkout before bootstrap. Check `git status --short` before applying the plan. In a checkout with existing changes, stage only the setup changes and preserve unrelated work. Include any additional files created by enabled layers individually after reviewing the bootstrap output.
 
 ```bash
 branch="chore/relentless-setup"
@@ -83,11 +83,7 @@ git checkout -b "$branch"
 for setup_file in AGENTS.md CLAUDE.md .relentless/config.json \
   .codex/agents/{orchestrator,planner,implementer,reviewer,qa,documenter}.toml; do
   [[ -f "$setup_file" ]] || continue
-  if git ls-files --error-unmatch -- "$setup_file" >/dev/null 2>&1; then
-    git add -p -- "$setup_file"
-  else
-    git add -- "$setup_file"
-  fi
+  git add -- "$setup_file"
 done
 git status --short
 git diff --cached

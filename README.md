@@ -17,7 +17,7 @@ Install and confirm on your PATH:
 | **git** | Clone, worktrees, PRs |
 | **GitHub CLI (`gh`)** | Issues, labels, PRs, scopes |
 | **jq** | Config / JSON in `core/scripts` |
-| **python3** | Decision helpers + tests |
+| **python3** | Review bundles, decision helpers and tests |
 | **Claude Code** and/or **Codex CLI** | Harness that loads the plugin |
 
 ```bash
@@ -230,6 +230,25 @@ Agents use the same GitHub account as the decider, so they must not record decis
 - **Codex:** commands have no TTY, even in the interactive TUI. The human answers on the issue, outside the agent session.
 - If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat.
 - If an issue is `human:pending`, the orchestrator has already posted the options. Move on to another ready issue. Do not retry.
+
+### Review large generated files
+
+The review bundle skips lockfiles and summarizes files marked as generated. For example, add this rule to the repository’s `.gitattributes` on the base branch before reviewing a change to the compiled JavaScript.
+
+```gitattributes
+dist/** linguist-generated=true
+```
+
+Run the helper from the consumer checkout, or pass its path with `--workdir`.
+
+```bash
+"$RELENTLESS_ROOT"/core/scripts/build-review-bundle.sh --repo OWNER/NAME \
+  --pr 42 --issue 41 --workdir . --out /tmp/review-bundle.md
+```
+
+A line such as `skipped (generated): dist/app.js, +30188 -1 lines` replaces the patch. Include a regeneration check in the PR’s QA section so the reviewer can verify the output. The helper reads attributes from the PR’s base commit, keeping new rules in the PR from hiding changes. It shows the full patch for a rename between generated and handwritten code.
+
+If the base commit is unavailable locally, the helper warns and keeps generated diffs. Fetch the base branch and rebuild the bundle to apply the filter. A failed diff download stops the review.
 
 ### Hook tests
 

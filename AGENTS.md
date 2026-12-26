@@ -89,7 +89,7 @@ core/scripts/run-isolated-review.sh --repo OWNER/NAME --pr N --issue N \
 
 Or manually:
 
-1. `build-review-bundle.sh … --out review-bundle.md` (lockfiles excluded)
+1. `build-review-bundle.sh … --out review-bundle.md` (lockfiles excluded, generated files summarized using attributes from the PR base)
 2. **Pass the bundle via stdin / file — never `$(cat bundle)` as argv** (large diffs fail):
    - Claude: `RELENTLESS_ROLE=reviewer CLAUDE_AGENT=reviewer claude -p --agent relentless:reviewer --verbose --output-format stream-json < review-bundle.md`
      (`--output-format stream-json` **requires** `--verbose` on Claude Code 2.1.x+). `run-isolated-review.sh` exports both names before the Claude spawn, its fallback spawn, and the Codex spawn, so `pretool-reviewer-isolation.sh` sees them on anything the reviewer starts.

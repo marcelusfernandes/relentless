@@ -16,9 +16,9 @@ core/scripts/run-isolated-review.sh --repo OWNER/NAME --pr $1 --issue $2 \
 ```
 
 Manual sequence:
-1. Build bundle (lockfiles excluded):
+1. Build the bundle from the consumer checkout. It excludes lockfiles and summarizes generated files marked at the PR base.
    ```bash
-   core/scripts/build-review-bundle.sh --repo OWNER/NAME --pr $1 --issue $2 --out review-bundle.md
+   core/scripts/build-review-bundle.sh --repo OWNER/NAME --pr $1 --issue $2 --workdir . --out review-bundle.md
    ```
 2. Fresh reviewer session — **stdin**, not argv (`$(cat …)` fails on large diffs):
    - Claude: `RELENTLESS_ROLE=reviewer CLAUDE_AGENT=reviewer claude -p --agent relentless:reviewer --verbose --output-format stream-json < review-bundle.md`
