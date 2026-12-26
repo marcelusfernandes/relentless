@@ -8,7 +8,7 @@ user-invocable: true
 
 # /relentless:setup — prepare the user's repo
 
-Setup prepares the consumer’s config, workflow instructions, and core labels. CI and issue forms are enabled through the `ci` and `templates` layers.
+Setup prepares the consumer’s config, workflow instructions, and core labels. CI and issue forms are enabled through the `ci` and `templates` layers. The local issue board works without setup. For board requests, use the Relentless `board` skill.
 
 ## Interactively collect (AskUserQuestion or chat)
 
@@ -23,7 +23,7 @@ Setup prepares the consumer’s config, workflow instructions, and core labels. 
 
 ## Upgrade (existing Relentless consumer)
 
-If the repo already has Relentless and you only need the new agent briefs / docs blocks:
+If the repo already has Relentless, update the plugin first and verify that `RELENTLESS_ROOT` points to the updated installation. Refresh the consumer's plugin-managed files with:
 
 ```bash
 "$RELENTLESS_ROOT/core/scripts/bootstrap.sh" --repo OWNER/NAME --workdir . \
@@ -51,7 +51,14 @@ codex plugin add relentless@relentless
 
 Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and, when `layers.worktrees` or `layers.review` is on, seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
 
-An unpinned Codex marketplace add follows this repo's default branch (`main`), not a tag. Pin with `codex plugin marketplace add marcelusfernandes/relentless --ref v2.3.1` or `marcelusfernandes/relentless@v2.3.1` (`codex plugin marketplace add --help` on codex-cli 0.165.0 lists both). The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_HOME`, `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` wrote `ref = "v2.0.0"` under `[marketplaces.relentless]` and fetched commit `dd05dc2` (version 2.0.0). The config equivalent is `marketplaces.<name>.ref` in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml`. v1.4.11 wrote a project `.codex/config.toml` block marked `# Relentless Codex pin` with `ref = "v1.4.11"`. `bootstrap --upgrade` removes that marker and the two relentless tables, because Codex would keep reinstalling that ref. A pin you write without that comment, including one set with `--ref` or `@ref`, is left in place. Details are in the README section "Marketplace and versions".
+An unpinned Codex marketplace add follows this repo's default branch (`main`), not a tag. Pin with `codex plugin marketplace add marcelusfernandes/relentless --ref v2.4.0` or `marcelusfernandes/relentless@v2.4.0` (`codex plugin marketplace add --help` on codex-cli 0.165.0 lists both). The Codex `--ref` pin was tested with codex-cli 0.165.0: in an isolated `CODEX_HOME`, `codex plugin marketplace add marcelusfernandes/relentless --ref v2.0.0` wrote `ref = "v2.0.0"` under `[marketplaces.relentless]` and fetched commit `dd05dc2` (version 2.0.0). The config equivalent is `marketplaces.<name>.ref` in `~/.codex/config.toml`, or in a trusted project's `.codex/config.toml`. v1.4.11 wrote a project `.codex/config.toml` block marked `# Relentless Codex pin` with `ref = "v1.4.11"`. `bootstrap --upgrade` removes that marker and the two relentless tables, because Codex would keep reinstalling that ref. A pin you write without that comment, including one set with `--ref` or `@ref`, is left in place. Details are in the README section "Marketplace and versions".
+
+### Update to 2.4.0
+
+- **Codex CLI 0.173.** Run `codex plugin marketplace upgrade relentless` and verify with `codex plugin list --marketplace relentless --json`. For a manual pin, first set `ref = "v2.4.0"` under `[marketplaces.relentless]` in the applicable config.
+- **Claude Code 2.1.356.** For an unpinned install, run `claude plugin marketplace update relentless`. For a manual pin, set `extraKnownMarketplaces.relentless.source.ref` to `v2.4.0` and synchronize the catalog with `claude plugin marketplace add marcelusfernandes/relentless#v2.4.0` in the catalog's scope. Then run `claude plugin update relentless@relentless --scope user`, using `project` or `local` in place of `user` as appropriate. Restart Claude Code and check the path in `claude plugin list --json`.
+
+Set `RELENTLESS_ROOT` to the new install before running the setup upgrade. To verify the board separately, run `"$RELENTLESS_ROOT/core/scripts/board.sh" --demo`. The demo needs Python 3.9+ and a modern browser.
 
 ## Steps
 
