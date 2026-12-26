@@ -120,12 +120,13 @@ echo "== isolated review (harness=$HARNESS) PR #$PR issue #$ISSUE =="
 require_qa_before_review "$REPO" "$PR" ""
 echo "foreground: reviewer runs in this process until it exits; do not background it"
 
-"${SCRIPT_DIR}/build-review-bundle.sh" --repo "$REPO" --pr "$PR" --issue "$ISSUE" --out "$BUNDLE"
+"${SCRIPT_DIR}/build-review-bundle.sh" --repo "$REPO" --pr "$PR" --issue "$ISSUE" --workdir "$WORKDIR" --out "$BUNDLE"
 echo "bundle: $BUNDLE ($(wc -c <"$BUNDLE") bytes)"
 
 PROMPT_FILE="${OUT_DIR}/reviewer-prompt.md"
 {
   echo "You are the Relentless isolated reviewer. Read-only."
+  echo "Use the supplied diff. Do not fetch the full diff again. Check the QA evidence for any omitted generated files."
   echo "The last line of your output must be exactly \`Verdict: approved\` or \`Verdict: changes_requested\`."
   echo "Do not edit files, push, or merge. Prefer not re-running full CI."
   echo "If the tests on this head failed, did not run, or the diff changes how tests run, the verdict is changes_requested."

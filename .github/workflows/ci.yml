@@ -16,6 +16,7 @@ jobs:
           bash tests/hooks/test-githooks.sh
           bash tests/scripts/test-wait-ci.sh
           bash tests/scripts/test-review-verdict.sh
+          bash tests/scripts/test-review-bundle.sh
           bash tests/scripts/test-decisions.sh
           bash tests/scripts/test-guards-waves.sh
           bash tests/scripts/test-resume-linked-work.sh
@@ -72,6 +73,7 @@ jobs:
           bash tests/hooks/test-githooks.sh
           bash tests/scripts/test-wait-ci.sh
           bash tests/scripts/test-review-verdict.sh
+          bash tests/scripts/test-review-bundle.sh
           bash tests/scripts/test-decisions.sh
           bash tests/scripts/test-guards-waves.sh
           bash tests/scripts/test-resume-linked-work.sh
@@ -122,6 +124,7 @@ jobs:
           /bin/bash tests/hooks/test-githooks.sh
           /bin/bash tests/scripts/test-wait-ci.sh
           /bin/bash tests/scripts/test-review-verdict.sh
+          /bin/bash tests/scripts/test-review-bundle.sh
           /bin/bash tests/scripts/test-decisions.sh
           /bin/bash tests/scripts/test-guards-waves.sh
           /bin/bash tests/scripts/test-resume-linked-work.sh

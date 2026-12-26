@@ -7,7 +7,9 @@
 #    or: RELENTLESS_ROOT=/path/to/relentless bash tests/hooks/test-hooks.sh
 set -uo pipefail
 ROOT="${RELENTLESS_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 1
+# Git reports the physical worktree root, including /private on macOS.
+TMP="$(cd "$TMP" && pwd -P)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 git -C "$TMP" init -q -b main repo

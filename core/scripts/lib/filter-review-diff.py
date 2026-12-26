@@ -108,7 +108,7 @@ def write_diff(diff, workdir, base):
             added = hunks.count(b"\n+")
             removed = hunks.count(b"\n-")
             names = " -> ".join(map(display_path, paths))
-            output.write(f"skipped (generated): {names}, +{added} lines, -{removed} lines\n".encode())
+            output.write(f"skipped (generated): {names}, +{added} -{removed} lines\n".encode())
         else:
             output.write(patch)
 
