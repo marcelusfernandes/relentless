@@ -180,7 +180,7 @@ worktree_marker_at() {
 CMD_SIGNAL_MAX_DIRS=200
 
 command_sets_implementer_role() {
-  printf '%s\n' "$CMD_SCAN" | grep -qE '(^|[^A-Za-z0-9_])RELENTLESS_ROLE=("implementer"|'"'"'implementer'"'"'|implementer)([^A-Za-z0-9_-]|$)'
+  printf '%s\n' "$CMD_SCAN" | grep -E '(^|[^A-Za-z0-9_])RELENTLESS_ROLE=("implementer"|'"'"'implementer'"'"'|implementer)([^A-Za-z0-9_-]|$)' >/dev/null
 }
 
 # Prints candidate directories in command order, one per line, unquoted.
@@ -285,10 +285,10 @@ looks_like_push_or_pr_merge() {
 # and shell separators inside them cannot start a new command.
 looks_like_gh_merge() {
   # Retain the original check for plain merges behind shell wrappers.
-  if printf '%s\n' "$CMD_SCAN" | grep -qE 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
+  if printf '%s\n' "$CMD_SCAN" | grep -E 'gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' >/dev/null; then
     return 0
   fi
-  printf '%s\n' "$CMD_SCAN" | awk '
+  printf '%s\n' "$CMD_SCAN" | LC_ALL=C awk '
     function is_merge(    i, word, method, endpoint, options) {
       i = 1
       while (i <= count && words[i] ~ /^((env|command|if|then|elif|else|while|until|do|!|[{])$|[A-Za-z_][A-Za-z0-9_]*=)/) i++
@@ -321,36 +321,52 @@ looks_like_gh_merge() {
     }
     function end_command() {
       end_word()
-      if (is_merge()) { found = 1; exit }
+      if (is_merge()) found = 1
       while (count) delete words[count--]
     }
-    {
+    function append_span(end) {
+      if (end > span_start) word_text = word_text substr($0, span_start, end - span_start)
+    }
+    # Keep reading after a match so the upstream printf cannot hit SIGPIPE.
+    !found {
       continued = 0
-      for (pos = 1; pos <= length($0); pos++) {
+      span_start = 1
+      line_length = length($0)
+      for (pos = 1; pos <= line_length && !found; pos++) {
         char = substr($0, pos, 1)
         if (char == "\\" && quote != single) {
-          if (pos == length($0)) { continued = 1; break }
+          append_span(pos)
+          if (pos == line_length) { continued = 1; break }
           in_word = 1
           word_text = word_text substr($0, ++pos, 1)
+          span_start = pos + 1
         } else if (quote != "") {
-          if (char == quote) quote = ""
-          else word_text = word_text char
+          if (char == quote) {
+            append_span(pos)
+            span_start = pos + 1
+            quote = ""
+          }
         } else if (char == single || char == "\"") {
+          append_span(pos)
+          span_start = pos + 1
           in_word = 1
           quote = char
         } else if (char == "#" && !in_word) {
           break
-        } else if (char ~ /[;&|()]/) {
-          end_command()
-        } else if (char ~ /[[:space:]]/) {
-          end_word()
+        } else if (char ~ /[;&|()[:space:]]/) {
+          append_span(pos)
+          span_start = pos + 1
+          if (char ~ /[;&|()]/) end_command()
+          else end_word()
         } else {
           in_word = 1
-          word_text = word_text char
         }
       }
-      if (!continued && quote == "") end_command()
-      else if (!continued) word_text = word_text "\n"
+      if (!continued && !found) {
+        append_span(pos)
+        if (quote == "") end_command()
+        else word_text = word_text "\n"
+      }
     }
     BEGIN { single = sprintf("%c", 39) }
     END { exit !found }

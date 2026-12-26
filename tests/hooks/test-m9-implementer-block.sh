@@ -275,6 +275,8 @@ else
     bad "M9 50KB orchestrator took ${orch_ms}ms, want < 2000"
   fi
   printf 'timing 50KB implementer=%sms orchestrator=%sms\n' "$impl_ms" "$orch_ms"
+  expect_rc f6-big-first "$TMP/primary" "$claude_env" \
+    'RELENTLESS_ROLE=implementer gh -R o/n pr merge 1'$'\n'"printf '%s' \"${pad}${pad}\"" 2 1
 fi
 
 # Review of PR #32: concatenated or escaped values must not hide a later cd,
