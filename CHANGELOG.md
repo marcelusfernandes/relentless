@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 2.5.0
+
+- Comment on issues and confirm decisions from the local board using your active GitHub CLI account (#61, #62). Open the board in a checkout with a GitHub `origin`. No Cloud service, bot or bootstrap is required. Other repositories in the picker stay read-only. Use `--read-only` to disable publishing entirely.
+- Review a numbered choice or write your own decision, including when the issue description is the only request. A confirmed answer replaces `human:pending` with `human:decided` and returns the open issue to `state:todo`. Discussion leaves labels unchanged. If the label update fails, retry it without reposting the answer.
+- With trusted hooks enabled, the next prompt or Bash tool completion in a compatible session for the same repository can surface a link to the new comment or decision. The notice does not start a session or authorize work. [Board guide](core/board/README.md)
+
 - `AGENTS.md` keeps the always-on doctrine. Bootstrap, plugin install, upgrade, and headless CLI notes moved to `docs/setup.md`.
 - CI cancels superseded pull-request runs, runs `push` on `main` and version tags, and skips a LICENSE-only change.
 
