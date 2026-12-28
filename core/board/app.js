@@ -4,6 +4,8 @@ const $ = (q, root=document) => root.querySelector(q);
 const $$ = (q, root=document) => Array.from(root.querySelectorAll(q));
 const repos = $('meta[name=board-repo]').content.split(',').filter(Boolean);
 const decisionRepo = $('meta[name=cloud-decisions]').content;
+const localRepo = $('meta[name=local-repo]').content;
+const localLogin = $('meta[name=local-login]').content;
 const selectionKey='relentless:board:repository';
 const selected=localStorage.getItem(selectionKey);
 let repo=repos.includes(selected)?selected:repos[0];
@@ -72,6 +74,8 @@ let onlyConflicts=false;
 let sequence=0, messageTimer, detailSeq=0;
 const isDemo=()=>source==='demo';
 const isCloud=()=>!isDemo()&&repo===decisionRepo;
+const isLocal=()=>!isDemo()&&repo===localRepo&&Boolean(localLogin);
+const canPublish=()=>isLocal()||isCloud();
 const hasConflict=i=>!isDemo()&&Boolean(i?.stateConflicts?.length);
 const conflictMarker=()=>`<span class="conflict-marker" role="img" aria-label="Divergência de estado" title="Divergência de estado">${icon('warning',15)}</span>`;
 const awaitingCloud=i=>isCloud()&&i.pending&&i.labels.includes('human:decided');
@@ -120,6 +124,7 @@ function drawNav() {
     <div class="inline"><button class="outline small" data-action="play">${runButton}</button>
     <button class="icon" title="Reiniciar simulação" aria-label="Reiniciar simulação" data-action="reset">${icon('reset',15)}</button></div>`:
     isCloud()?`<div class="mini-title">${icon('github',15)} GitHub conectado</div><p>Comente nas issues e confirme decisões pelo painel. Atualização a cada 20 s.</p>`:
+    isLocal()?`<div class="mini-title">${icon('github',15)} GitHub conectado</div><p>Você pode comentar como @${esc(localLogin)} e confirmar decisões quando tiver permissão.</p>`:
     `<div class="mini-title">${icon('lock',15)} Somente leitura</div><p>Issues do GitHub atualizadas a cada 20 s. Os favoritos ficam neste navegador.</p>`);
   $('#playMobile').hidden=!isDemo();
   reflect($('#playMobile'),runButton);
@@ -285,16 +290,17 @@ function decisionPanel(i,draft,editing) {
   if(!i.pending||i.githubState==='closed')return '';
   if(awaitingCloud(i))return `<section class="question"><b>${icon('decision')}Aguardando o Cloud</b>
     <p>O GitHub já tem a label <code>human:decided</code>. O Cloud remove a pendência ao iniciar a retomada.</p></section>`;
-  const content=isCloud()?'<div id="decision" aria-live="polite"><p>Verificando opções no GitHub…</p></div>':
+  const content=canPublish()?'<div id="decision" aria-live="polite"><p>Verificando opções no GitHub…</p></div>':
     isDemo()?`<p>${esc(i.question)}</p>${i.options.map((o,n)=>`<button class="outline" data-decide="${n}">${esc(o)} ${icon('chevron',14)}</button>`).join('')}`:
     '<p>Consulte o pedido nos comentários. Este repositório está em modo de leitura.</p>';
-  const editor=isCloud()||isDemo()?`<div id="decision-editor" ${isCloud()?'hidden':''}>
+  const help=isDemo()?'Libera a issue na simulação.':isLocal()?'Ao confirmar, a issue volta para A fazer.':'Ao confirmar, você solicita a retomada pelo Cloud.';
+  const editor=canPublish()||isDemo()?`<div id="decision-editor" ${canPublish()?'hidden':''}>
     <button type="button" id="write-decision" class="outline" aria-expanded="${editing}" aria-controls="custom-decision">
       ${icon('edit',16)} Escrever minha decisão ${icon('chevron',15)}
     </button>
     <form id="custom-decision" ${editing?'':'hidden'}>
       <label>Minha decisão<textarea id="decisionText" rows="4" maxlength="${isDemo()?4000:3700}" placeholder="Descreva o que deve acontecer a seguir…" required>${esc(draft)}</textarea></label>
-      <div class="composer-actions"><small>${isDemo()?'Libera a issue na simulação.':'Ao confirmar, você solicita a retomada pelo Cloud.'}</small>
+      <div class="composer-actions"><small>${help}</small>
         <button class="primary" ${draft.trim()?'':'disabled'}>${isDemo()?'Registrar na simulação':'Revisar decisão'}</button></div>
     </form></div>`:'';
   return `<section class="question"><b>${icon('decision')}Decisão pendente</b>${content}${editor}</section>`;
@@ -305,6 +311,10 @@ function wireDecision(number,current,data) {
   editor.hidden=false;
   const form=$('#custom-decision',editor), toggle=$('#write-decision',editor);
   const text=$('textarea',form), submit=$('button',form);
+  if(isLocal()&&!data.options.length){
+    toggle.hidden=true;
+    form.hidden=false;
+  }
   toggle.onclick=()=>{
     form.hidden=!form.hidden;
     toggle.setAttribute('aria-expanded',!form.hidden);
@@ -325,20 +335,31 @@ function wireDecision(number,current,data) {
 function choiceTitle(o) {
   return o.key==='continue'?'Continuar execução':o.title.replaceAll('`','');
 }
+function decisionContext(data) {
+  if(isLocal()&&data.unstructured){
+    return data.partial?'':'<p>Consulte a descrição e os comentários abaixo antes de escrever sua decisão.</p>';
+  }
+  const reason=data.requestBody.match(/^- Stop reason: (.+)$/m)?.[1] ||
+    data.requestBody.match(/^##+ Blocker: (.+)$/m)?.[1];
+  return `${reason?`<p>${esc(reason.replaceAll('`',''))}</p>`:''}
+    <details ${data.options.length?'':'open'}><summary>Ver pedido completo</summary><div class="md">${renderBody(data.requestBody)}</div></details>`;
+}
 async function loadDecision(number,current) {
   const root=$('#decision',drawer);
   if(!root)return;
   try {
     const data=await request(githubPath(`/${number}/decision`));
     if(current!==detailSeq)return;
-    const reason=data.requestBody.match(/^- Stop reason: (.+)$/m)?.[1] ||
-      data.requestBody.match(/^##+ Blocker: (.+)$/m)?.[1];
-    root.innerHTML=`${reason?`<p>${esc(reason.replaceAll('`',''))}</p>`:''}
-      <details ${data.options.length?'':'open'}><summary>Ver pedido completo</summary><div class="md">${renderBody(data.requestBody)}</div></details>
-      ${data.partial?'<p>Sua decisão já está no GitHub. Falta solicitar a retomada.</p>':''}
+    if(isLocal()&&(!data.updatedAt||data.updatedAt!==find(number)?.updatedAt)){
+      throw new Error('A issue mudou. Atualize o quadro e confira a descrição e os comentários.');
+    }
+    const partialMessage=isLocal()?'Sua decisão já está no GitHub. Falta atualizar as labels da issue.':
+      'Sua decisão já está no GitHub. Falta solicitar a retomada.';
+    root.innerHTML=`${decisionContext(data)}
+      ${data.partial?`<p>${partialMessage}</p>`:''}
       ${data.options.map(o=>`<button class="outline choice" type="button">
         ${o.key==='continue'?icon('play',16):o.key==='custom'?icon('edit',16):`<span class="choice-number">${esc(o.key)}</span>`}
-        <span class="choice-label">${esc(choiceTitle(o))}${o.recommended?'<small>Recomendada</small>':''}</span>
+        <span class="choice-label">${isLocal()&&data.partial?'Revisar decisão registrada':esc(choiceTitle(o))}${o.recommended?'<small>Recomendada</small>':''}</span>
         ${icon('chevron',16)}</button>`).join('')}`;
     if(data.partial)pauseComments();
     else wireDecision(number,current,data);
@@ -351,20 +372,31 @@ async function loadDecision(number,current) {
   } catch(err) {
     if(current!==detailSeq)return;
     root.innerHTML=`<p>${esc(err.message)}</p><button class="outline small">Verificar novamente ${icon('refresh',14)}</button>`;
-    $('button',root).onclick=()=>openIssue(number);
+    $('button',root).onclick=async()=>{
+      if(isLocal())await pull(true,false);
+      if(current===detailSeq&&opened===number)openIssue(number);
+    };
   }
+}
+function confirmationText(data) {
+  if(isLocal()){
+    const action=data.partial?'A decisão já foi publicada. A confirmação só atualiza as labels.':
+      'Ao confirmar, você publica esta decisão no GitHub.';
+    return `${action} A issue volta para <strong>A fazer</strong> (<code>state:todo</code>) com <code>human:decided</code> no lugar de <code>human:pending</code>. A issue continua aberta. A confirmação não inicia agentes nem concede aprovações.`;
+  }
+  const explanation=data.partial?'A decisão já está no GitHub. A confirmação adiciona':
+    'A confirmação publica a decisão acima e adiciona';
+  return `${explanation} <code>human:decided</code> como <strong>@${esc(data.login)}</strong>. Isso pode iniciar uma nova execução no Cloud.`;
 }
 function reviewChoice(number,current,data,choice) {
   const project=repo;
-  const label=data.partial?'Solicitar retomada':'Confirmar decisão';
-  const explanation=data.partial?'A decisão já está no GitHub. A confirmação adiciona':
-    'A confirmação publica a decisão acima e adiciona';
+  const label=data.partial?(isLocal()?'Atualizar labels':'Solicitar retomada'):'Confirmar decisão';
   modal.innerHTML=`<div class="modal-head"><h1 id="modalTitle">Confirmar decisão em #${number}?</h1>
     <button data-action="close" class="icon" aria-label="Fechar">${icon('close',18)}</button></div>
     <div class="confirmation"><span class="muted">${esc(project)} · @${esc(data.login)}</span>
     <div class="answer md">${renderBody(choice.preview)}</div>
     ${choice.detail?`<div class="md choice-detail">${renderBody(choice.detail)}</div>`:''}
-    <p>${explanation} <code>human:decided</code> como <strong>@${esc(data.login)}</strong>. Isso pode iniciar uma nova execução no Cloud.</p>
+    <p>${confirmationText(data)}</p>
     <p id="decision-error" role="alert" hidden></p>
     <div class="form-bottom"><button class="outline" data-action="close" autofocus>Cancelar</button>
       <button id="confirm-choice" class="primary">${label}</button></div></div>`;
@@ -381,7 +413,7 @@ function reviewChoice(number,current,data,choice) {
       submit.textContent='Rever opções';
       submit.onclick=()=>{modal.close();if(opened===number)openIssue(number);};
     };
-    if(!isCloud()||project!==repo||current!==detailSeq||opened!==number){
+    if(!canPublish()||project!==repo||current!==detailSeq||opened!==number){
       fail('A issue mudou. Confira o pedido atualizado.');
       return;
     }
@@ -398,11 +430,14 @@ function reviewChoice(number,current,data,choice) {
       return;
     } finally { busy=false; }
     modal.close();
-    pauseComments();
-    $('#decision-editor',drawer).hidden=true;
-    $('.decision-hint',drawer)?.remove();
-    $('#decision',drawer).innerHTML='<p>Decisão registrada. Retomada solicitada ao Cloud.</p>';
-    toast('Decisão registrada. Retomada solicitada ao Cloud.');
+    const message=isLocal()?'Decisão registrada. A issue voltou para A fazer.':'Decisão registrada. Retomada solicitada ao Cloud.';
+    if(current===detailSeq&&opened===number){
+      if(isCloud())pauseComments();
+      $('#decision-editor',drawer).hidden=true;
+      $('.decision-hint',drawer)?.remove();
+      $('#decision',drawer).textContent=message;
+    }
+    toast(message);
     await pull(true,false);
   };
 }
@@ -415,8 +450,9 @@ function pauseComments() {
   $('#comment-paused',drawer).hidden=false;
 }
 function commentPanel(i,draft) {
-  if(!isDemo()&&!isCloud())return '';
-  const help=isDemo()?'Visível apenas na simulação.':`Publicar como @${esc(repo.split('/')[0])} no GitHub.`;
+  if(!isDemo()&&!canPublish())return '';
+  const login=isLocal()?localLogin:repo?.split('/')[0];
+  const help=isDemo()?'Visível apenas na simulação.':`Publicar como @${esc(login)} no GitHub.`;
   return `<form id="comment">
     <label>Adicionar comentário<textarea id="commentText" maxlength="4000" rows="3" placeholder="Escreva um comentário em Markdown…" required>${esc(draft)}</textarea></label>
     <div class="composer-actions"><small>${help}${i.pending?' A decisão continua pendente.':''}</small>
@@ -424,6 +460,7 @@ function commentPanel(i,draft) {
     <span role="alert" hidden></span></form>
     <p id="comment-paused" class="muted" hidden>${i.githubState==='closed'?
       'Comentários pelo painel indisponíveis enquanto esta issue com decisão pendente estiver fechada.':
+      isLocal()?'Comentários pausados até a conclusão do registro da decisão.':
       'Comentários pausados até o Cloud retomar a issue.'}</p>`;
 }
 function wireComment(i,current) {
@@ -434,7 +471,7 @@ function wireComment(i,current) {
     text.scrollIntoView({block:'center'});
     text.focus({preventScroll:true});
   };
-  if(isCloud()&&i.labels.includes('human:pending')&&(!i.pending||awaitingCloud(i)))pauseComments();
+  if(canPublish()&&i.labels.includes('human:pending')&&(!i.pending||i.labels.includes('human:decided')))pauseComments();
   text.oninput=()=>{submit.disabled=!text.value.trim();};
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -444,7 +481,7 @@ function wireComment(i,current) {
       act('comment',{number:i.number,body},()=>drawer.scrollTop=drawer.scrollHeight);
       return;
     }
-    if(!isCloud())return;
+    if(!canPublish())return;
     busy=true; ++sequence; loading=false;
     submit.disabled=text.disabled=true;
     error.hidden=true;
@@ -513,8 +550,9 @@ async function openIssue(number) {
   const actions= isDemo() && !i.pending ?
     `<label class="move">Mover para<span class="select-wrap"><select id="move">${Object.entries(states).filter(([k])=>k!=='none').map(([key,v])=>`<option value="${key}" ${i.state===key?'selected':''}>${v}</option>`).join('')}</select>${icon('chevron',16)}</span></label>` : '';
   const decide=decisionPanel(i,decisionDraft,editing);
-  drawer.innerHTML=`<div class="drawer-top"><span class="id">#${i.number}</span><span class="muted">· ${isDemo()?'Simulação local':isCloud()?'GitHub · Cloud':'GitHub · Somente leitura'}</span>
-    <span class="space"></span>${isDemo()||isCloud()?`<button id="comment-jump">${icon('comment',15)} Comentar</button>`:''}
+  const sourceLabel=isDemo()?'Simulação local':isCloud()?'GitHub · Cloud':isLocal()?`GitHub · @${esc(localLogin)}`:'GitHub · Somente leitura';
+  drawer.innerHTML=`<div class="drawer-top"><span class="id">#${i.number}</span><span class="muted">· ${sourceLabel}</span>
+    <span class="space"></span>${isDemo()||canPublish()?`<button id="comment-jump">${icon('comment',15)} Comentar</button>`:''}
     <button class="icon" data-action="star">${icon('star',18)}</button><button class="icon" aria-label="Fechar" data-action="close">${icon('close',19)}</button></div>
     <div class="fields"><h1>${esc(i.title)}</h1>
     <div class="inline">${statusIcon(i.state)}<span>${states[i.state]} <span id="stage-age" hidden></span></span> ${badge(i.type)}</div>

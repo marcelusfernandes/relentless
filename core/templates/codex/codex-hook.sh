@@ -3,14 +3,14 @@
 # Codex project-hook shim, called from .codex/hooks.json.
 # codex-cli 0.165 does not run plugin-bundled hooks, so this repo registers the
 # Relentless guards itself and this shim runs the installed plugin's copy.
-# Usage: codex-hook.sh <hook-name>   (stdin is the PreToolUse payload)
+# Usage: codex-hook.sh <hook-name>   (stdin is the hook payload)
 # Plugin root, first match: $RELENTLESS_ROOT, then the newest Codex cache,
 # then the newest Claude cache. If no plugin is found the hook warns and
 # allows: without the plugin there is no Relentless workflow to guard.
 set -uo pipefail
 name="${1:-}"
 case "$name" in
-  pretool-gh-workflow|pretool-reviewer-isolation) ;;
+  pretool-gh-workflow|pretool-reviewer-isolation|board-activity) ;;
   *) cat >/dev/null 2>&1 || true; echo "[relentless] codex-hook: unknown hook '${name}'" >&2; exit 0 ;;
 esac
 root=""
@@ -31,6 +31,8 @@ else
   done
 fi
 if [[ -z "$root" ]]; then
+  # Older plugin versions have no optional board notifications.
+  [[ "$name" == board-activity ]] && exit 0
   cat >/dev/null 2>&1 || true  # intentional: drain the payload before allowing
   echo "[relentless] codex-hook: plugin not found (set RELENTLESS_ROOT); ${name} did not run" >&2
   exit 0

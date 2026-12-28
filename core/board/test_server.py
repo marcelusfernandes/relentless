@@ -5,6 +5,8 @@ import json
 import threading
 import time
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
@@ -268,6 +270,39 @@ class BoardServerTest(unittest.TestCase):
                 self.assertEqual(self.request(self.first, path)[0], 400)
         self.list_issues.assert_not_called()
         self.comments.assert_not_called()
+        self.gh.assert_not_called()
+
+    def test_local_confirm_via_http_is_scoped_and_does_not_require_cloud(self):
+        from test_cloud_decisions import FakeClient, OWNER, REQUEST_AT
+
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        gate = self.app.decisions = server.LocalDecisions(REPO, 90, OWNER, Path(temp.name), lambda: REPO)
+        client = gate.client = FakeClient()
+        client.repo.update(full_name=REPO, id=90)
+        client.issue_row.update(number=8, repository_url=f"https://api.github.com/repos/{REPO}")
+        client.event_rows[0]["actor"] = OWNER
+        client.comment_rows.clear()
+        client.finish_local_decision = Mock()
+        gate._notify = Mock()
+        self.list_issues.return_value = [dict(number=8, state="blocked", pending=True)]
+        self.request(self.first, "/api/github" + DECISION_QUERY)
+        self.request(self.second, "/api/github?repo=example%2Fother")
+        payload = dict(action="comment", repo=REPO, body="A note", updatedAt=REQUEST_AT)
+        self.assertEqual(self.request(self.first, "/api/github/8/comments", method="POST",
+                                      payload=payload), (200, {"commented": True}))
+        client.finish_local_decision.assert_not_called()
+        status, data = self.request(self.first, DECISION_PATH + DECISION_QUERY)
+        self.assertEqual(status, 200)
+        self.assertTrue(data["unstructured"])
+        payload = dict(action="confirm", repo=REPO, choice="custom", body="Wait", ticket=data["ticket"])
+        for wrong in (dict(payload, repo=OTHER_REPO), dict(payload, labels="state:done")):
+            self.assertEqual(self.request(self.second, DECISION_PATH, method="POST", payload=wrong)[0], 403)
+        self.assertEqual(self.request(self.first, DECISION_PATH, method="POST", payload=payload),
+                         (200, {"registered": True}))
+        self.assertEqual(self.request(self.second, DECISION_PATH, method="POST", payload=payload)[0], 409)
+        self.assertEqual(len(client.posts), 2)
+        client.finish_local_decision.assert_called_once_with(8, {"human:pending", "state:blocked"})
         self.gh.assert_not_called()
 
     def test_cloud_decisions_require_opt_in(self):

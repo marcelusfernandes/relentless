@@ -175,6 +175,53 @@ else
   bad "unanswered request should be reused without posting (rc=$rc out=$out)"
 fi
 
+expect_reused() {
+  local id="$1" out
+  : >"$GH_LOG"
+  if out="$(bash "$ROOT/core/scripts/request-decision.sh" --repo o/n --issue 1 --body-file "$VALID_BODY" 2>&1)" \
+      && [[ "$out" == *"reused=true, comment_id=$id)"* ]] \
+      && grep -q -- '--paginate .*comments' "$GH_LOG" && grep -q -- '--paginate .*events' "$GH_LOG" \
+      && ! grep -Eq '^issue | -X PATCH' "$GH_LOG"; then
+    ok
+  else
+    bad "expected reuse of #$id without writes ($out)"
+  fi
+}
+
+# Board discussion is context only, even if the text mentions the request marker or an option.
+GH_COMMENTS_JSON+=$'\n'
+GH_COMMENTS_JSON+='[{"id":43,"created_at":"2026-12-17T10:03:00Z","body":"☺️ **Comentário**\n\nOption 1 needs context on relentless:decision-request.\n\n<!-- relentless:author=human decider=\"ada\" -->\n<!-- relentless:discussion -->"}]'
+expect_reused 42
+GH_COMMENTS_JSON="${GH_COMMENTS_JSON/relentless:decision-request./the timeline.}"
+expect_reused 42
+
+# The answer is saved, but its label change has not completed. The current
+# pending event is on page two and the original request was the issue body.
+GH_COMMENTS_JSON='[{"id":44,"author_association":"OWNER","created_at":"2026-12-17T10:04:00Z","body":"☺️ **Decisão**\n\nContinue.\n\n<!-- relentless:author=human decider=\"Ada\" -->\n<!-- relentless:decision option=\"custom\" -->\n<!-- board:pending=123 -->"}]'
+GH_EVENTS_JSON='[{"id":120,"event":"labeled","label":{"name":"human:decided"}}]
+[{"id":123,"event":"labeled","label":{"name":"human:pending"}}]'
+expect_reused 44
+
+# An answer for a prior pending event cannot suppress a different request.
+GH_EVENTS_JSON="${GH_EVENTS_JSON/123/124}"
+: >"$GH_LOG"
+if out="$(bash "$ROOT/core/scripts/request-decision.sh" --repo o/n --issue 1 --body-file "$VALID_BODY" 2>&1)" \
+    && grep -q '^issue comment 1 --repo o/n' "$GH_LOG"; then
+  ok
+else
+  bad "a previous board answer hid a new request ($out)"
+fi
+
+# Incomplete history must not cause an extra request.
+GH_EVENTS_JSON='[] {"message":"page unavailable"}'
+: >"$GH_LOG"
+if ! out="$(bash "$ROOT/core/scripts/request-decision.sh" --repo o/n --issue 1 --body-file "$VALID_BODY" 2>&1)" \
+    && ! grep -Eq '^issue | -X PATCH' "$GH_LOG"; then
+  ok
+else
+  bad "unverified decision history should stop before any writes ($out)"
+fi
+
 # 3. After human replies with a comment, a new request IS posted
 export GH_LOG="$TMP/log3.txt"; : >"$GH_LOG"
 export GH_ISSUE_JSON='{"labels":[{"name":"human:pending"},{"name":"state:blocked"}]}'
@@ -186,6 +233,16 @@ if [[ "$rc" -eq 0 ]] && grep -q '^issue comment 1 --repo o/n' "$GH_LOG"; then
   ok
 else
   bad "request after human reply should post (rc=$rc out=$out)"
+fi
+
+# A new request after a decision starts a fresh cycle, with one gate label.
+export GH_ISSUE_JSON='{"labels":[{"name":"human:decided"},{"name":"state:todo"}]}'
+: >"$GH_LOG"
+if out="$(bash "$ROOT/core/scripts/request-decision.sh" --repo o/n --issue 1 --body-file "$VALID_BODY" 2>&1)" \
+    && grep -q -- '--add-label human:pending --remove-label human:decided' "$GH_LOG"; then
+  ok
+else
+  bad "a new request kept the previous decision label ($out)"
 fi
 
 # 4. Option delegating manual work is refused and writes nothing

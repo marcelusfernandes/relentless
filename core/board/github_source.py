@@ -27,6 +27,17 @@ def validate_repo(repo: str) -> str:
     return repo
 
 
+def from_remote(remote: str) -> str:
+    """Accept only unambiguous github.com remotes. Never echo a credentialed URL."""
+    match = re.fullmatch(
+        r"(?:https://github\.com(?::443)?/|git@github\.com:|ssh://git@github\.com(?::22)?/)"
+        r"([^/]+/[^/]+)/?", remote, flags=re.IGNORECASE | re.ASCII,
+    )
+    if match:
+        return validate_repo(match[1].removesuffix(".git"))
+    raise ValueError("O remote origin precisa apontar para github.com.")
+
+
 def _get_pages(endpoint: str) -> list[dict]:
     try:
         result = subprocess.run(

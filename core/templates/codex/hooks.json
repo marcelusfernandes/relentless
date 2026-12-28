@@ -1,5 +1,5 @@
 {
-  "description": "relentless:owned. Runs the Relentless PreToolUse guards in Codex. codex-cli 0.165 does not run plugin-bundled hooks, and Codex loads this file only in a trusted project. Refreshed by bootstrap.sh while this marker stays.",
+  "description": "relentless:owned. Runs the Relentless guards and local board notices in Codex. codex-cli 0.165 does not run plugin-bundled hooks, and Codex loads this file only in a trusted project. Refreshed by bootstrap.sh while this marker stays.",
   "hooks": {
     "PreToolUse": [
       {
@@ -16,6 +16,29 @@
             "command": "bash \"$(git rev-parse --show-toplevel)/.relentless/codex-hook.sh\" pretool-reviewer-isolation",
             "timeout": 30,
             "statusMessage": "Relentless: role isolation guard"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/.relentless/codex-hook.sh\" board-activity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/.relentless/codex-hook.sh\" board-activity",
+            "timeout": 5
           }
         ]
       }

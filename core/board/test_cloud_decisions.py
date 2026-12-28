@@ -266,9 +266,9 @@ class CloudDecisionTests(unittest.TestCase):
         ticket = self.gate.prepare(7)["ticket"]
         with self.assertRaises(DecisionError):
             self.gate.confirm(8, ticket, "1")
-        with patch("cloud_decisions.time.monotonic", return_value=50):
+        with patch("board_writes.time.monotonic", return_value=50):
             ticket = self.gate.prepare(7)["ticket"]
-        with patch("cloud_decisions.time.monotonic", return_value=351):
+        with patch("board_writes.time.monotonic", return_value=351):
             with self.assertRaises(DecisionError):
                 self.gate.confirm(7, ticket, "1")
         self.assert_no_writes()

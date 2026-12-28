@@ -32,9 +32,28 @@ A porta padrão é [4782](http://127.0.0.1:4782/). Se ela estiver ocupada, o sis
 
 Com `--no-browser`, abra o endereço exibido no mesmo computador. Para encerrar, pressione Ctrl+C no terminal do servidor ou interrompa a tarefa do painel na sessão do agente. Fechar a aba mantém o servidor disponível. A instalação do plugin não inicia processos por conta própria.
 
+## Comentar e decidir no projeto local
+
+Na pasta do projeto, abra o painel normalmente. **GitHub conectado** mostra a conta do `gh`. O painel habilita a escrita apenas para o repositório que corresponde ao `origin`. Os demais continuam em modo de leitura. Use `--read-only` para desabilitar todas as publicações. Se trocar de conta ou mudar o remote, reinicie o painel.
+
+1. Clique em **Comentar** numa issue, escreva a mensagem e use **Publicar comentário**. A conversa aparece no GitHub e preserva todas as etiquetas, inclusive uma decisão pendente.
+2. Em **Decisões**, abra uma issue com `human:pending` e `state:blocked` ou `state:review`. Escolha uma opção ou escreva a resposta. Quando não houver pedido estruturado, confira a descrição e os comentários e use o campo **Minha decisão**.
+3. Revise o texto, a conta e a issue antes de **Confirmar decisão**. O painel verifica novamente o projeto, a conta e a pendência. A prévia vale uma vez por até cinco minutos. Depois de verificar a resposta no GitHub, o painel troca `human:pending` por `human:decided` e volta a issue para **A fazer**. Ela continua aberta. A confirmação não atesta QA, aceita ADR, aprova PR nem dispara um agente.
+4. Se a resposta foi salva mas a atualização das etiquetas falhou, reabra a issue. **Revisar decisão registrada** permite conferir o texto e concluir com **Atualizar labels**, sem publicar a mesma resposta outra vez.
+
+O GitHub controla quem pode comentar. Se existir `.relentless/config.json`, apenas a conta indicada em `decider.github` com permissão para editar etiquetas pode decidir. Uma configuração inválida impede decisões. Sem esse arquivo, o proprietário ou um administrador do repositório pode decidir. Uma pendência aberta por bot exige o fluxo separado do Cloud.
+
+### Avisos na conversa
+
+Com os hooks do plugin ativos e confiáveis, a primeira sessão principal do mesmo repositório que enviar um prompt ou concluir uma ferramenta Bash recebe o aviso. O agente recebe o link do comentário para conferir o contexto e as etiquetas antes de agir. O aviso não acorda uma sessão parada nem autoriza trabalho por conta própria. A entrega depende do suporte do cliente aos hooks e do mesmo diretório temporário local.
+
+Em versões do Codex que não carregam hooks do plugin, o bootstrap inclui os avisos nos hooks de projeto gerenciados quando `layers.worktrees` ou `layers.review` está ativa. O projeto e os hooks precisam ser confiáveis no Codex. A escrita pelo painel funciona mesmo sem esses avisos.
+
+O painel registra apenas o identificador derivado do repositório, o número da issue, o tipo de ação e o ID do comentário. Os registros ficam em uma pasta privada no diretório temporário do usuário e expiram em 24 horas. Uma falha no aviso não desfaz uma publicação.
+
 ## Comentários e decisões no Relentless Cloud
 
-Por padrão, todos os repositórios abrem em modo de leitura. Para habilitar os botões em **um** projeto pessoal do Cloud, selecione o repositório e fixe os IDs numéricos do proprietário e do bot que publica os pedidos. Verifique os dois IDs no GitHub antes de iniciar. O proprietário deve estar autenticado no `gh` e autorizado em `HUMAN_DECIDER_LOGINS` no Cloud.
+Para usar o modo Cloud em **um** projeto pessoal em vez da escrita local, selecione o repositório e fixe os IDs numéricos do proprietário e do bot que publica os pedidos. Verifique os dois IDs no GitHub antes de iniciar. O proprietário deve estar autenticado no `gh` e autorizado em `HUMAN_DECIDER_LOGINS` no Cloud.
 
 ```sh
 "$RELENTLESS_ROOT/core/scripts/board.sh" \
@@ -51,7 +70,7 @@ Por padrão, todos os repositórios abrem em modo de leitura. Para habilitar os 
 2. Confira a issue, a conta e a resposta. **Cancelar** mantém a pendência e o rascunho. **Confirmar decisão** registra a resposta pela conta do `gh`. O servidor verifica a mensagem, o autor e a solicitação antes de adicionar `human:decided`. Cada confirmação vale por cinco minutos e só pode ser usada uma vez.
 3. O evento de label solicita a retomada. O Cloud remove `human:pending` ao retomar e controla as próximas etapas. A confirmação do GitHub não garante que a execução começou ou que a causa do bloqueio foi resolvida. O painel não muda `state:*`, aprovações, PRs ou políticas de merge.
 
-O Cloud lê a mensagem mais recente do decisor. O painel pausa novos comentários nessa issue entre o registro da decisão e a retirada de `human:pending` pelo Cloud. Evite comentar pela mesma conta em outro cliente nesse intervalo. Se a resposta ficar salva sem a label, reabra a issue e confira a decisão já registrada. **Solicitar retomada** envia só a label. O painel recusa pedidos sem autoria verificada, alterações detectadas durante a confirmação e decisões que já tenham `human:decided`. Projetos que usam o fluxo local do plugin continuam com a confirmação no terminal.
+O Cloud lê a mensagem mais recente do decisor. O painel pausa novos comentários nessa issue entre o registro da decisão e a retirada de `human:pending` pelo Cloud. Evite comentar pela mesma conta em outro cliente nesse intervalo. Se a resposta ficar salva sem a label, reabra a issue e confira a decisão já registrada. **Solicitar retomada** envia só a label. O painel recusa pedidos sem autoria verificada, alterações detectadas durante a confirmação e decisões que já tenham `human:decided`.
 
 ## O que testar
 
@@ -73,7 +92,7 @@ O Cloud lê a mensagem mais recente do decisor. O painel pausa novos comentário
 - O histórico individual usa os eventos de etiquetas `state:*`, fechamento e reabertura que o GitHub disponibiliza para a issue. A primeira etapa exibida é a primeira observada. A consulta ocorre ao abrir os detalhes e quando o quadro detecta alterações na issue aberta. Na simulação, as issues de exemplo já começam com um histórico ilustrativo e cada mudança posterior é registrada em memória.
 - O tempo em cada etapa é o intervalo corrido entre a entrada e a mudança seguinte. O cabeçalho mostra o tempo desde a última entrada na etapa atual. O contador usa o relógio do navegador e continua após a conclusão. Comentários não reiniciam a contagem. Quando a issue retorna a uma etapa, **Tempo total por etapa** soma as passagens, incluindo a atual. Sem registro de entrada, o painel omite o contador.
 - O processo só escuta em `127.0.0.1`. O navegador não recebe credenciais do GitHub. O token local e as verificações de origem protegem a comunicação pelo navegador. Outros processos na mesma máquina podem alcançar o servidor. Use em uma máquina confiável, sem túneis públicos, e mantenha a mesma conta do `gh` durante a sessão.
-- Movimentos manuais ficam restritos à simulação. No repositório habilitado com `--cloud-decisions`, o painel pode publicar comentários, registrar decisões confirmadas e adicionar `human:decided`. Os testes de escrita usam substitutos locais do GitHub.
+- Movimentos manuais ficam restritos à simulação. A decisão local confirmada devolve a issue para A fazer. No repositório habilitado com `--cloud-decisions`, o painel pode publicar comentários, registrar decisões confirmadas e adicionar `human:decided`. Os testes de escrita usam substitutos locais do GitHub.
 
 ## Testar
 

@@ -77,6 +77,25 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(json.loads(options["input"]), {"labels": ["human:decided"]})
         self.run_gh.assert_called_once()
 
+    def test_local_transition_sets_both_labels_preserving_other_labels(self):
+        expected = ["accessibility", "human:decided", "state:todo"]
+        rows = [{"name": label} for label in expected]
+        self.respond(rows)
+        for state in ("state:blocked", "state:review"):
+            before = {"accessibility", "human:pending", state}
+            self.assertEqual(self.client.finish_local_decision(12, before), rows)
+            options = self.check_command("--method", "PUT", "--input", "-", "repos/Owner/repo/issues/12/labels")
+            self.assertEqual(json.loads(options["input"]), {"labels": expected})
+        self.respond([{"name": "state:todo"}])
+        with self.assertRaises(GitHubError):
+            self.client.finish_local_decision(12, before)
+        self.run_gh.reset_mock()
+        for labels in ({"human:pending"}, {"state:blocked"}, {"human:pending", "state:done"},
+                       {"human:pending", "state:review", "human:decided"}):
+            with self.assertRaises(GitHubError):
+                self.client.finish_local_decision(12, labels)
+        self.run_gh.assert_not_called()
+
     def test_invalid_paths_do_not_reach_gh(self):
         with self.assertRaises(ValueError):
             Client("Owner/..")

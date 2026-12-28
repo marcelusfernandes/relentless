@@ -205,31 +205,38 @@ fi
 # 2. Reuse an already open unanswered decision request on this issue.
 ISSUE_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}" 2>/dev/null || true)"  # intentional fail-soft
 if [[ -n "$ISSUE_JSON" ]] && jq -e '.labels // [] | map(.name) | index("human:pending") != null' <<<"$ISSUE_JSON" >/dev/null 2>&1; then
-  COMMENTS_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}/comments?per_page=100" 2>/dev/null || true)"  # intentional fail-soft
-  EVENTS_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}/events?per_page=100" 2>/dev/null || true)"  # intentional fail-soft
-  if [[ -n "$COMMENTS_JSON" ]]; then
-    REUSED_ID="$(COMMENTS_DATA="$COMMENTS_JSON" EVENTS_DATA="${EVENTS_JSON:-[]}" python3 <<'PY'
-import json, os
+  # A request and its board response can be on different pages. Keep the
+  # history off argv and refuse to post a duplicate if a page cannot be read.
+  read_history() {
+    gh api --paginate "repos/${REPO}/issues/${ISSUE}/$1?per_page=100" |
+      jq -ces 'if length > 0 and all(.[]; type == "array") then add else error("Invalid issue history") end'
+  }
+  COMMENTS_JSON="$(read_history comments)"
+  EVENTS_JSON="$(read_history events)"
+  REUSED_ID="$(python3 3<<<"$COMMENTS_JSON" 4<<<"$EVENTS_JSON" <<'PY'
+import json
 
-try:
-    comments = json.loads(os.environ.get("COMMENTS_DATA", "[]"))
-except Exception:
-    comments = []
-try:
-    events = json.loads(os.environ.get("EVENTS_DATA", "[]"))
-except Exception:
-    events = []
+comments = [c for c in json.load(open(3)) if isinstance(c, dict)
+            and not (c.get("body") or "").rstrip().endswith("<!-- relentless:discussion -->")]
+events = json.load(open(4))
 
-if not isinstance(comments, list):
-    comments = []
-if not isinstance(events, list):
-    events = []
+# A local answer can be saved before the label update succeeds, even when
+# the issue itself was the request. Preserve that pending event for recovery.
+gate = next((e for e in reversed(events) if e.get("event") == "labeled"
+             and (e.get("label") or {}).get("name") in ("human:pending", "human:decided")), None)
+if gate and gate["label"]["name"] == "human:pending" and gate.get("id"):
+    marker = f'<!-- board:pending={gate["id"]} -->'
+    for c in comments:
+        body = c.get("body") or ""
+        if (marker in body.splitlines() and "<!-- relentless:author=human " in body
+                and c.get("author_association") in {"OWNER", "MEMBER", "COLLABORATOR"}
+                and "<!-- relentless:decision option=" in body and c.get("id")):
+            print(c["id"])
+            raise SystemExit(0)
 
 MARKER = "relentless:decision-request"
 newest = None
 for c in comments:
-    if not isinstance(c, dict):
-        continue
     body = c.get("body") or ""
     created = c.get("created_at") or ""
     if MARKER in body and created:
@@ -242,10 +249,8 @@ if newest is None:
 req_at = newest.get("created_at") or ""
 req_id = newest.get("id")
 
-# Any later non-decision-request comment counts as a reply.
+# Keep the legacy reply rule for the remaining comments.
 for c in comments:
-    if not isinstance(c, dict):
-        continue
     created = c.get("created_at") or ""
     body = c.get("body") or ""
     if created > req_at and MARKER not in body:
@@ -266,10 +271,9 @@ if req_id is not None:
     print(req_id)
 PY
 )"
-    if [[ -n "$REUSED_ID" ]]; then
-      echo "Decision request already open on $REPO#$ISSUE (reused=true, comment_id=$REUSED_ID)"
-      exit 0
-    fi
+  if [[ -n "$REUSED_ID" ]]; then
+    echo "Decision request already open on $REPO#$ISSUE (reused=true, comment_id=$REUSED_ID)"
+    exit 0
   fi
 fi
 
@@ -278,7 +282,12 @@ CONFIG="${RESOLVED:-}"
 
 gh issue comment "$ISSUE" --repo "$REPO" --body-file "$BODY_FILE"
 
-gh issue edit "$ISSUE" --repo "$REPO" --add-label "human:pending" || true  # intentional fail-soft
+# A new question after a completed decision must not inherit its decided label.
+gate_args=(--add-label "human:pending")
+if jq -e 'any(.labels[]?; .name == "human:decided")' <<<"$ISSUE_JSON" >/dev/null; then
+  gate_args+=(--remove-label "human:decided")
+fi
+gh issue edit "$ISSUE" --repo "$REPO" "${gate_args[@]}"
 # Exactly one state:* — blocked
 set_issue_state "$REPO" "$ISSUE" "state:blocked"
 

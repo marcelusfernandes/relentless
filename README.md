@@ -14,7 +14,13 @@ Open the board in your project with **`/relentless:board`** in Claude Code, or a
 
 The launcher detects a GitHub `origin` in your Git checkout and opens the board at `http://127.0.0.1:4782/` when the port is free. Repeat `--repo OWNER/REPO` to list multiple projects. Use `--demo` to try the board without GitHub, `--no-browser` to print the URL without opening it, or `--port 4783` to choose another port. The board requires Python 3.9+ and a modern browser. Live repositories require an authenticated `gh` with access to those repositories and support for `gh api --paginate --slurp`.
 
-GitHub issues open in read-only mode by default. Comments and confirmed decisions are opt-in for a configured Relentless Cloud project. The board runs without bootstrap. [Board guide](core/board/README.md)
+Open the board **from the project checkout** to comment and confirm decisions with your `gh` account. No bootstrap, bot or Cloud connection is required. The local board enables writes only for the matching GitHub `origin`. Use `--read-only` to disable them. Other repositories in the picker remain read-only. The existing `--cloud-decisions` mode is separate.
+
+- **Comment** posts discussion and leaves all labels alone.
+- **Decisions** lets the human review a choice or write a response, even if the pending issue has no request comment. The configured `decider.github` must have label permissions. Without a config file, only the owner or a repository admin may decide. Confirmation records the answer, exchanges `human:pending` for `human:decided` and returns the open issue to `state:todo`. It does not approve a PR or ADR.
+- **Chat notice** is delivered on the next prompt or Bash tool completion in a compatible session for the same repository when plugin hooks are enabled and trusted. It links to the comment and never starts a turn on its own.
+
+[Board guide](core/board/README.md)
 
 ## Getting started
 
@@ -321,7 +327,7 @@ Ask the agent for a product outcome (see [Getting started → First product requ
 
 Implement → **stop at `state:review`**. QA, review, and merge run only when those layers are on. A `merge:auto` label does nothing while `layers.merge` is off.
 
-After `human:decided`, resume from the latest human comment. If `human:pending` remains, the orchestrator runs `clear-answered-pending.sh`, which checks the label history before removing it. Run `list-linked-work.sh` before creating sub-issues or PRs to see existing work and the checklist saved by `record-plan.sh`.
+After `human:decided`, use the verified decision for the current request. A subsequent board comment marked `relentless:discussion` is only context. For legacy replies, use the latest applicable human comment. If `human:pending` remains, the orchestrator runs `clear-answered-pending.sh`, which checks the label history before removing it. Run `list-linked-work.sh` before creating sub-issues or PRs to see existing work and the checklist saved by `record-plan.sh`.
 
 `create-milestone.sh` reuses an exact title. With an existing goal issue, pass `--goal N` to `create-epic.sh` to create or reuse the linked epic. `create-issue.sh --parent` reuses a matching `--key` (the title slug by default) under the parent or a sibling epic of the same goal. `open-pr.sh` reuses an open PR for the head branch or issue. A new PR gets `Closes #N` when the issue comes from `--issue N` or the branch name `<type>/<n>-<slug>`.
 
