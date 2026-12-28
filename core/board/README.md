@@ -47,6 +47,8 @@ O GitHub controla quem pode comentar. Se existir `.relentless/config.json`, apen
 
 Com os hooks do plugin ativos e confiáveis, a primeira sessão principal do mesmo repositório que enviar um prompt ou concluir uma ferramenta Bash recebe o aviso. O agente recebe o link do comentário para conferir o contexto e as etiquetas antes de agir. O aviso não acorda uma sessão parada nem autoriza trabalho por conta própria. A entrega depende do suporte do cliente aos hooks e do mesmo diretório temporário local.
 
+Em versões do Codex que não carregam hooks do plugin, o bootstrap inclui os avisos nos hooks de projeto gerenciados quando `layers.worktrees` ou `layers.review` está ativa. O projeto e os hooks precisam ser confiáveis no Codex. A escrita pelo painel funciona mesmo sem esses avisos.
+
 O painel registra apenas o identificador derivado do repositório, o número da issue, o tipo de ação e o ID do comentário. Os registros ficam em uma pasta privada no diretório temporário do usuário e expiram em 24 horas. Uma falha no aviso não desfaz uma publicação.
 
 ## Comentários e decisões no Relentless Cloud

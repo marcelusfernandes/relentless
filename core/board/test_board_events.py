@@ -48,6 +48,20 @@ class BoardEventsTests(unittest.TestCase):
             self.assertIsNone(self.hook(event))
         self.assertFalse(list(self.root.glob("relentless-board-*")))
 
+    def test_codex_project_hook_for_clients_without_bundled_hooks(self):
+        template = ROOT / "core/templates/codex"
+        hooks = json.loads((template / "hooks.json").read_text())["hooks"]
+        for i, event in enumerate(("UserPromptSubmit", "PostToolUse")):
+            self.assertIn("board-activity", str(hooks[event]))
+            events.record("org/app", 135, "comment", 99 + i)
+            payload = dict(hook_event_name=event, cwd=str(self.cwd), tool_name="Bash")
+            result = subprocess.run(["bash", template / "codex-hook.sh", "board-activity"],
+                                    cwd=self.cwd, input=json.dumps(payload), check=True,
+                                    env={**os.environ, "RELENTLESS_ROOT": str(ROOT)},
+                                    capture_output=True, text=True, timeout=5)
+            self.assertIn("#135", json.loads(result.stdout)["systemMessage"])
+            self.assertIsNone(self.hook(event))
+
     def test_github_identity_deduplication_and_minimal_context(self):
         for _ in range(2):
             events.record("org/app", 135, "comment", 99)
