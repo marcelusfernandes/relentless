@@ -325,7 +325,7 @@ After `human:decided`, resume from the latest human comment. If `human:pending` 
 
 `create-milestone.sh` reuses an exact title. With an existing goal issue, pass `--goal N` to `create-epic.sh` to create or reuse the linked epic. `create-issue.sh --parent` reuses a matching `--key` (the title slug by default) under the parent or a sibling epic of the same goal. `open-pr.sh` reuses an open PR for the head branch or issue. A new PR gets `Closes #N` when the issue comes from `--issue N` or the branch name `<type>/<n>-<slug>`.
 
-Harness profiles: **`docs/harness-profiles.md`**. Plan / backlog: **`docs/PLAN.md`**.
+Setup, install, and CLI notes: **`docs/setup.md`**. Harness profiles: **`docs/harness-profiles.md`**. Plan / backlog: **`docs/PLAN.md`**.
 
 ## Layout
 
@@ -338,7 +338,7 @@ agents/ skills/ commands/ hooks/   Runtime surfaces (plugin only — do not vend
 agents/layers/                     Layer text, copied when that layer is on
 core/                              labels, templates, scripts, schemas
 AGENTS.md                          Doctrine (Claude + Codex)
-docs/                              harness profiles, deferred, PLAN
+docs/                              setup, harness profiles, deferred, PLAN
 ```
 
 ## License
