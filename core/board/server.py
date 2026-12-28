@@ -11,7 +11,8 @@ from socketserver import TCPServer
 from urllib.parse import parse_qsl
 
 import github_source as github
-from cloud_decisions import DecisionError
+from board_writes import DecisionError
+from local_decisions import LocalDecisions
 from simulation import Simulation
 
 ROOT = Path(__file__).resolve().parent
@@ -147,8 +148,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/":
                 repos = ",".join(server.mirrors)
                 content = content.replace(b"__TOKEN__", server.token.encode()).replace(b"__REPO__", repos.encode())
-                enabled = server.decisions.repo if server.decisions else ""
-                content = content.replace(b"__CLOUD__", enabled.encode())
+                gate = server.decisions
+                local = isinstance(gate, LocalDecisions)
+                content = content.replace(b"__CLOUD__", gate.repo.encode() if gate and not local else b"")
+                content = content.replace(b"__LOCAL_REPO__", gate.repo.encode() if local else b"")
+                content = content.replace(b"__LOCAL_LOGIN__", gate.login.encode() if local else b"")
             return self.reply(200, content, mime)
         if self.path == "/api/demo":
             return self.reply(*server.simulation())

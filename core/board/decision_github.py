@@ -8,8 +8,9 @@ from typing import Optional
 from github_source import GitHubError, validate_repo
 
 
-def _request(endpoint: str, *, payload: Optional[dict] = None, paginate: bool = False):
-    method = "GET" if payload is None else "POST"
+def _request(endpoint: str, *, payload: Optional[dict] = None, paginate: bool = False,
+             method: Optional[str] = None):
+    method = method or ("GET" if payload is None else "POST")
     command = ["gh", "api", "--hostname", "github.com", "--method", method]
     if paginate:
         command.extend(["--paginate", "--slurp"])
@@ -106,3 +107,16 @@ class Client:
     def mark_decided(self, number: int) -> list[dict]:
         endpoint = f"{self._issue_endpoint(number)}/labels"
         return _rows(_request(endpoint, payload={"labels": ["human:decided"]}))
+
+    def finish_local_decision(self, number: int, labels: set[str]) -> list[dict]:
+        """Swap both local gate and workflow state in one GitHub label update."""
+        states = {label for label in labels if label.startswith("state:")}
+        if ("human:pending" not in labels or "human:decided" in labels or
+                states not in ({"state:blocked"}, {"state:review"})):
+            raise GitHubError("Pendência inválida.")
+        final = (labels - states - {"human:pending"}) | {"human:decided", "state:todo"}
+        endpoint = f"{self._issue_endpoint(number)}/labels"
+        rows = _rows(_request(endpoint, method="PUT", payload={"labels": sorted(final)}))
+        if {row.get("name") for row in rows} != final:
+            raise GitHubError("O GitHub não confirmou as etiquetas.")
+        return rows

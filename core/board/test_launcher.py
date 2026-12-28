@@ -176,6 +176,44 @@ esac
         self.assertIn("gh api --hostname github.com --method GET repos/Org/Second", calls)
         self.assertNotIn("gh auth status", calls)
 
+    def test_local_origin_pins_the_authenticated_account_and_can_be_read_only(self):
+        self.executable("git", """case "$*" in
+  'remote get-url origin') echo 'git@github.com:Org/First.git' ;;
+  'rev-parse --show-toplevel') pwd ;;
+  *) exit 1 ;;
+esac
+""")
+        self.executable("gh", """case "$*" in
+  'api --help') echo '--paginate --slurp' ;;
+  'api --hostname github.com --method GET repos/Org/First')
+    echo '{"id":8,"full_name":"Org/First"}' ;;
+  'api --hostname github.com --method GET repos/Org/Second')
+    echo '{"id":9,"full_name":"Org/Second"}' ;;
+  'api --hostname github.com --method GET user')
+    echo '{"id":10,"login":"person","type":"User"}' ;;
+  *) exit 1 ;;
+esac
+""")
+        for args, repo in (
+            ([], "Org/First"),
+            (["--read-only"], ""),
+            (["--repo", "Org/Second"], ""),
+            (["--repo", "Org/Second", "--repo", "Org/First"], "Org/First"),
+        ):
+            with self.subTest(args=args):
+                with build_opener(ProxyHandler({})).open(self.serve(*args), timeout=5) as response:
+                    html = response.read().decode()
+                self.assertIn(f'name="local-repo" content="{repo}"', html)
+                login = "person" if repo else ""
+                self.assertIn(f'name="local-login" content="{login}"', html)
+                self.assertIn('name="cloud-decisions" content=""', html)
+
+    def test_read_only_never_combines_with_cloud(self):
+        result = self.run_cli("--repo", "Org/First", "--cloud-decisions", "Org/First",
+                              "--decider-id", "10", "--request-bot-id", "20", "--read-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.log.read_text(), "")
+
     def test_missing_repo_explains_how_to_launch(self):
         result = self.run_cli()
         self.assertNotEqual(result.returncode, 0)
