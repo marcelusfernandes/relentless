@@ -201,4 +201,4 @@ bash tests/hooks/test-githooks.sh       # core.hooksPath install, husky chain, m
 python3 tests/agents/test-codex-agent-briefs.py  # Codex TOML instructions cover agents/*.md
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same scripts.
+CI (`.github/workflows/ci.yml`) runs the same scripts. Plugin install, bootstrap, and headless CLI notes: [`setup.md`](setup.md).

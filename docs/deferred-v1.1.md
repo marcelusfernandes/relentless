@@ -21,4 +21,4 @@ Cheap Round-2 items shipped in 1.2.x. The following remain deferred:
 | v1.1 | Automatic GitHub reviewer *assignment* | Doctrine already says role required; assignment later |
 | Rulesets apply | Hard-apply branch rulesets | Remains opt-in fail-soft |
 
-Workarounds documented in README / AGENTS / harness-profiles.
+Workarounds documented in README / AGENTS / docs/setup.md / harness-profiles.

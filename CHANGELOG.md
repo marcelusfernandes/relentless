@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `AGENTS.md` keeps the always-on doctrine. Bootstrap, plugin install, upgrade, and headless CLI notes moved to `docs/setup.md`.
+- CI cancels superseded pull-request runs, runs `push` on `main` and version tags, and skips a LICENSE-only change.
+
 ## 2.4.0
 
 - The local issue board is available through `/relentless:board` in Claude Code, the Relentless `board` skill in Codex and `core/scripts/board.sh` from a project checkout (#57). It can detect GitHub's `origin`, show multiple explicitly configured repositories or run a standalone demo.

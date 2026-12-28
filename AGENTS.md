@@ -2,6 +2,8 @@
 
 Shared operating rules for Claude Code and Codex agents using this plugin.
 
+Setup, plugin install, upgrade, and headless CLI notes: [`docs/setup.md`](docs/setup.md). Spawn profiles: [`docs/harness-profiles.md`](docs/harness-profiles.md). Load those files only for that work.
+
 ## Purpose
 Ship personal projects with a repeatable agent workflow: GitHub milestones as **product outcomes**, issues with explicit state, configurable merge policy, and **human decision gates** that never silently drop pending decisions.
 
@@ -82,22 +84,10 @@ Hooks soft-block these when `RELENTLESS_ROLE=implementer` or the same bash mixes
 ### Isolated REVIEWER (orchestrator spawns — no human resume)
 When `layers.review` is on, after `state:review` the **orchestrator itself** spawns the isolated reviewer and applies the verdict. When `layers.merge` is also on, it continues to merge. **Do not** stop for a human/driver to wire that handoff. With both layers off, stop at `state:review` and a human merges.
 
-Prefer the helper (bundle via file/stdin, never argv):
+Prefer `core/scripts/run-isolated-review.sh` (bundle via file/stdin, never argv). Manual spawn commands: [`docs/harness-profiles.md`](docs/harness-profiles.md) and [`docs/setup.md`](docs/setup.md).
 
-```bash
-core/scripts/run-isolated-review.sh --repo OWNER/NAME --pr N --issue N \
-  --harness claude --workdir . --also-merge
-# Codex: --harness codex
-```
-
-Or manually:
-
-1. `build-review-bundle.sh … --out review-bundle.md` (lockfiles excluded, generated files summarized using attributes from the PR base)
-2. **Pass the bundle via stdin / file — never `$(cat bundle)` as argv** (large diffs fail):
-   - Claude: `RELENTLESS_ROLE=reviewer CLAUDE_AGENT=reviewer claude -p --agent relentless:reviewer --verbose --output-format stream-json < review-bundle.md`
-     (`--output-format stream-json` **requires** `--verbose` on Claude Code 2.1.x+). `run-isolated-review.sh` exports both names before the Claude spawn, its fallback spawn, and the Codex spawn, so `pretool-reviewer-isolation.sh` sees them on anything the reviewer starts.
-   - Codex: `RELENTLESS_ROLE=reviewer CLAUDE_AGENT=reviewer codex exec --sandbox read-only -C . < review-bundle.md`
-     (Prefer Write/apply_patch inside nested sessions; huge `cat <<EOF` heredocs can false-positive Codex shell classifiers.)
+1. `build-review-bundle.sh` (lockfiles excluded, generated files summarized using attributes from the PR base)
+2. Pass the bundle via stdin / file — never `$(cat bundle)` as argv
 3. `apply-review-verdict.sh … --verdict approved|changes_requested`
 4. If approved → **immediately** `merge-if-ready.sh` (do not stall on the agent handoff; a `human:pending` decision is not this handoff)
 
@@ -119,7 +109,7 @@ CI wait: `wait-ci.sh` polls in the foreground (exit 0 green, 1 failed, 3 pending
 
 ## External closures
 
-At wave start or resume, discover recent closures in the managed repository since the last successful synchronization. Paginate closed issues with `gh api --paginate --method GET "repos/OWNER/NAME/issues" -f state=closed -f since=TIMESTAMP -f per_page=100`. Filter out pull requests and keep issues with `state_reason == "completed"` and `closed_at` inside the synchronization window, including issues already labeled `state:done`. Run `core/scripts/reconcile-issue.sh --repo OWNER/NAME --issue N` for each and advance the checkpoint after successful processing. Without a checkpoint, use the current wave's tracked issues and explicitly identified closures.
+At wave start or resume, discover recent completed closures since the last successful synchronization and run `core/scripts/reconcile-issue.sh` for each. Include issues already labeled `state:done`. Advance the checkpoint only after successful processing. Without a checkpoint, use the current wave's tracked issues and explicitly identified closures. Query shape and pagination: [`docs/harness-profiles.md`](docs/harness-profiles.md#reconciling-external-closures).
 
 The helper repairs only `state:*` labels on a completed issue and reevaluates native epic parents in the same repository. It preserves `human:pending`, even when `human:decided` is also present. Use the existing decision workflow for those labels. A merge alone does not establish issue closure, and a different closure reason remains as recorded by GitHub.
 
@@ -146,26 +136,7 @@ core/scripts/check-milestone-pending.sh --repo OWNER/NAME --milestone N
 `qa` agent + `dogfood-qa` skill. Prefer `fill-qa-section.sh`. README must match shipped features before milestone close.
 
 ## Setup / Bootstrap
-Prefer skill **`setup`** / `/relentless:setup` (interactive → dry-run → apply → PR). Low-level:
-
-```bash
-core/scripts/bootstrap.sh --check-scopes
-core/scripts/bootstrap.sh --repo OWNER/NAME --workdir PATH \
-  --merge-default human --decider Marcelus --harness both          # dry-run
-core/scripts/bootstrap.sh --repo OWNER/NAME --workdir PATH \
-  --merge-default human --decider Marcelus --harness claude --apply
-```
-
-Bootstrap adds a missing `.relentless/config.json` (repo `base`, allowed merge methods, checks, and every layer false), the docs block, and missing core labels. It fills `checks.test` only when that field is absent or empty. A config with no `layers` key keeps the 1.4.11 layers on, including githooks. A `.codex` brief or `.relentless/layers` file is refreshed only while it still has the `relentless:owned` marker. **Never** vendor plugin `agents/`/`skills/`.
-
-## Plugin install (do not copy agents/skills)
-- **Claude (prefer project scope):** `claude plugin install relentless@relentless --scope project -y` after `marketplace add` — writes `.claude/settings.json` `enabledPlugins` so collaborators are prompted.
-- **Codex 0.165.x:** no project-scope flag on `codex plugin add` (user-level `~/.codex/config.toml` only). Each collaborator runs `codex plugin marketplace add` + `codex plugin add`. Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and, when `layers.worktrees` or `layers.review` is on, seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
-
-## Headless / CLI notes
-- Claude: `claude -p` buffers stdout when redirected — use `--output-format stream-json` **with `--verbose`** (required on 2.1.x+). Pass large prompts via **stdin**, not argv.
-- Codex: `codex plugin list` is very verbose (curated catalog); confirm install amid noise or parse JSON if available. Prefer `~/.codex/plugins/cache/relentless/relentless/<ver>/` as `RELENTLESS_ROOT`.
-- See `docs/harness-profiles.md` and `docs/deferred-v1.1.md`.
+Prefer skill **`setup`** / `/relentless:setup`. Commands, upgrade, plugin install, and CLI notes: [`docs/setup.md`](docs/setup.md). **Never** vendor plugin `agents/`/`skills/`.
 
 ## Decision records (PR4 — first-class)
 - When `layers.decisions` is on, read `docs/decisions/` before planning or implementing. A fresh bootstrap leaves that layer off.
