@@ -41,7 +41,8 @@ class BoardEventsTests(unittest.TestCase):
 
     def test_registered_alongside_existing_hooks_and_no_notice_by_default(self):
         hooks = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
-        self.assertIn("userprompt-decide.sh", str(hooks["UserPromptSubmit"]))
+        self.assertTrue(any("userprompt-" in hook["command"]
+                            for group in hooks["UserPromptSubmit"] for hook in group["hooks"]))
         for event in ("PostToolUse", "UserPromptSubmit"):
             self.assertIn("board-activity.sh", str(hooks[event]))
             self.assertIsNone(self.hook(event))

@@ -64,7 +64,7 @@ def _active_request(events, comments):
         if MARKERS[1] not in body:
             continue
         created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
-        # request-decision.sh posts the question just before applying the label.
+        # Local agents post the question just before applying the label.
         if row["created_at"] <= previous or (start - created).total_seconds() > 300:
             continue
         if MARKERS[2] in body and row["user"]["type"] == "Bot":

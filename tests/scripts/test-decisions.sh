@@ -175,6 +175,26 @@ else
   bad "unanswered request should be reused without posting (rc=$rc out=$out)"
 fi
 
+# The local board distinguishes discussion from decisions even when both use gh.
+export GH_COMMENTS_JSON='[{"id":42,"created_at":"2026-12-17T10:00:00Z","body":"<!-- relentless:decision-request -->"},{"id":43,"created_at":"2026-12-17T10:05:00Z","body":"Question about option 2\n<!-- relentless:discussion -->"}]'
+: >"$GH_LOG"
+out="$(bash "$ROOT/core/scripts/request-decision.sh" --repo o/n --issue 1 --body-file "$VALID_BODY" 2>&1)"
+if [[ $? -eq 0 && "$out" == *"comment_id=42"* ]] && ! grep -q '^issue comment' "$GH_LOG"; then
+  ok
+else
+  bad "board discussion changed an open request ($out)"
+fi
+
+export GH_EVENTS_JSON='[{"id":10,"event":"labeled","label":{"name":"human:pending"}}]'
+export GH_COMMENTS_JSON='[{"id":44,"author_association":"OWNER","created_at":"2026-12-17T10:10:00Z","body":"<!-- relentless:decision option=\"custom\" -->\n<!-- board:pending=10 -->"}]'
+: >"$GH_LOG"
+out="$(bash "$ROOT/core/scripts/request-decision.sh" --repo o/n --issue 1 --body-file "$VALID_BODY" 2>&1)"
+if [[ $? -eq 0 && "$out" == *"comment_id=44"* ]] && ! grep -q '^issue comment' "$GH_LOG"; then
+  ok
+else
+  bad "a pending board transition was superseded ($out)"
+fi
+
 # 3. After human replies with a comment, a new request IS posted
 export GH_LOG="$TMP/log3.txt"; : >"$GH_LOG"
 export GH_ISSUE_JSON='{"labels":[{"name":"human:pending"},{"name":"state:blocked"}]}'

@@ -205,25 +205,32 @@ fi
 # 2. Reuse an already open unanswered decision request on this issue.
 ISSUE_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}" 2>/dev/null || true)"  # intentional fail-soft
 if [[ -n "$ISSUE_JSON" ]] && jq -e '.labels // [] | map(.name) | index("human:pending") != null' <<<"$ISSUE_JSON" >/dev/null 2>&1; then
-  COMMENTS_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}/comments?per_page=100" 2>/dev/null || true)"  # intentional fail-soft
-  EVENTS_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}/events?per_page=100" 2>/dev/null || true)"  # intentional fail-soft
+  # Include the current decision cycle even on long discussions. Avoid passing
+  # raw issue data through process arguments or the environment.
+  COMMENTS_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}/comments?per_page=100" --paginate | jq -cs 'add // []')"
+  EVENTS_JSON="$(gh api "repos/${REPO}/issues/${ISSUE}/events?per_page=100" --paginate | jq -cs 'add // []')"
   if [[ -n "$COMMENTS_JSON" ]]; then
-    REUSED_ID="$(COMMENTS_DATA="$COMMENTS_JSON" EVENTS_DATA="${EVENTS_JSON:-[]}" python3 <<'PY'
+    REUSED_ID="$(python3 3<<<"$COMMENTS_JSON" 4<<<"$EVENTS_JSON" <<'PY'
 import json, os
 
-try:
-    comments = json.loads(os.environ.get("COMMENTS_DATA", "[]"))
-except Exception:
-    comments = []
-try:
-    events = json.loads(os.environ.get("EVENTS_DATA", "[]"))
-except Exception:
-    events = []
+with os.fdopen(3) as stream:
+    comments = json.load(stream)
+with os.fdopen(4) as stream:
+    events = json.load(stream)
 
-if not isinstance(comments, list):
-    comments = []
-if not isinstance(events, list):
-    events = []
+# A posted board answer still awaiting its labels is not a new request.
+pending = next((e for e in reversed(events) if isinstance(e, dict)
+                and (e.get("label") or {}).get("name") == "human:pending"), None)
+if pending and pending.get("event") == "labeled" and pending.get("id"):
+    tag = f'<!-- board:pending={pending["id"]} -->'
+    for c in comments:
+        if not isinstance(c, dict):
+            continue
+        body = c.get("body") or ""
+        if (tag in body and "<!-- relentless:decision " in body and
+                c.get("author_association") in {"OWNER", "MEMBER", "COLLABORATOR"} and c.get("id")):
+            print(c["id"])
+            raise SystemExit(0)
 
 MARKER = "relentless:decision-request"
 newest = None
@@ -232,6 +239,8 @@ for c in comments:
         continue
     body = c.get("body") or ""
     created = c.get("created_at") or ""
+    if "<!-- relentless:discussion -->" in body:
+        continue
     if MARKER in body and created:
         if newest is None or created >= (newest.get("created_at") or ""):
             newest = c
@@ -242,12 +251,14 @@ if newest is None:
 req_at = newest.get("created_at") or ""
 req_id = newest.get("id")
 
-# Any later non-decision-request comment counts as a reply.
+# Keep legacy human replies, but never count a board discussion as a decision.
 for c in comments:
     if not isinstance(c, dict):
         continue
     created = c.get("created_at") or ""
     body = c.get("body") or ""
+    if "<!-- relentless:discussion -->" in body:
+        continue
     if created > req_at and MARKER not in body:
         raise SystemExit(0)
 

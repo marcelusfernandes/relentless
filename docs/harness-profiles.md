@@ -130,7 +130,7 @@ Agents share the human's GitHub identity. There is no marker file or env token t
 
 `merge-if-ready` posts `blocked: ADR accepted without a verified decision-request` and exits non-zero, without merging, when the diff has an accepted ADR and neither the linked issue nor its native sub-issue parent has a human record (`relentless:author=human` for `decider.name` and `relentless:decision`). Body lines such as `Parent:` / `Epic:` / `Part of #N`, and an issue cited only inside the ADR, do not count. `merge:auto` and `merge:human` both stop.
 
-If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat. While the issue is awaiting a decision, move on to another ready issue. After the human answers, the orchestrator resumes from the latest human comment and uses `clear-answered-pending.sh` if both labels remain. The helper checks their order in the issue timeline.
+If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat. While the issue is awaiting a decision, move on to another ready issue. After the human answers, the orchestrator resumes from the latest human comment and uses `clear-answered-pending.sh` if both labels remain. The helper checks their order in the issue timeline. For local board replies, verify the GitHub author and use the explicit decision for the current pending event. Treat later board comments marked relentless:discussion as context only.
 
 ## Reconciling external closures
 
