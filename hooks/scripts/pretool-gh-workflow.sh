@@ -55,7 +55,7 @@ if agent_role_active; then
   fi
   if printf '%s\n' "$CMD" | grep -qE '(^|[^[:alnum:]_])((\.?/)?[[:alnum:]./_-]*/)?new-adr\.sh([^[:alnum:]_]|$)' \
     && printf '%s\n' "$CMD" | grep -qE -- '--status[=[:space:]]+["'\'']?accepted([^[:alnum:]_]|$)'; then
-    block_decision_script "new-adr.sh must stay --status proposed; accepted is only via the decider"
+    block_decision_script "new-adr.sh must stay --status proposed; the orchestrator marks an ADR accepted only after the human's recorded decision"
   fi
 fi
 

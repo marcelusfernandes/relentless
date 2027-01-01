@@ -13,7 +13,8 @@ If the options change architecture, a public contract, merge/security policy, or
 1. Create a **proposed** ADR before or with the request:
    `core/scripts/new-adr.sh --workdir . --title "…" --slug … --issue N`
 2. Mention the path in the decision-request body (`Proposed ADR: docs/decisions/adr/NNNN-….md`).
-3. The **human** resolves it, not the agent. Agents never add `human:decided` and never mark the ADR accepted. The plain command and the Relentless board record the decision but leave the ADR proposed; `/relentless:decide <issue> <option> --adr <path>` in Claude also accepts it.
+3. The **human** resolves it, not the agent. Agents never add `human:decided`. `/relentless:decide <issue> <option> --adr <path>` in Claude also accepts the ADR. After the plain command or a Relentless board decision, the ADR stays proposed until the orchestrator marks it accepted.
+4. Only the **orchestrator** does that, and only when the human's decision is recorded on the issue or its native parent: the record posted by `/relentless:decide` or by the board, which names `decider.name` and the option, plus the `human:decided` label. A plain comment, a chat message, or the label alone is not enough. It copies the option the human chose, or the decision the human wrote, without choosing, reinterpreting, or adding to it. If `--adr` already accepted the ADR, it only completes the log and the index. Workers never change an ADR's status.
 
 ## Flow
 Workers report what needs deciding, the options with their impacts, and a recommendation. They never add `human:pending` or `human:decided`.

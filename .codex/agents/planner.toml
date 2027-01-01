@@ -26,7 +26,7 @@ Do not commit or push on main or master. Never force-push. Never git reset --har
 Do NOT:
 - Do not implement product code.
 - Do not run set-state.sh on in-flight issues (creating issues with default state:todo via create-issue.sh is fine).
-- Never pass --status accepted to new-adr.sh.
+- Never pass --status accepted to new-adr.sh, and never change an ADR's status.
 - Do not silently pick durable forks; draft a proposed ADR and report back.
 
 Report back: milestone / epic / sub-issue numbers created, proposed ADR paths opened, forks that need a human decision (what needs deciding, the options with their impacts, and your recommendation), blockers (missing parent, open human:pending, orphans).

@@ -144,7 +144,8 @@ Prefer skill **`setup`** / `/relentless:setup`. Commands, upgrade, plugin instal
 - When `layers.decisions` is on, read `docs/decisions/` before planning or implementing. A fresh bootstrap leaves that layer off.
 - **ADR** (`docs/decisions/adr/NNNN-<slug>.md`): architecture / public contract / durable product rule. **Human gate required.** Silence ≠ approval.
 - **Note** (`docs/decisions/notes/YYYY-MM-DD-<slug>.md`): measured intentional behavior; no human gate.
-- Flow: proposed ADR → the orchestrator asks on the issue → the human answers as described in [Human decisions](#human-decisions) and the label becomes `human:decided`. Status becomes **accepted** in that step only when the human adds `--adr <path>` to the command in Claude Code; the plain command and the board leave the ADR proposed. Agents never write that acceptance.
+- Flow: proposed ADR → the orchestrator asks on the issue → the human answers as described in [Human decisions](#human-decisions) and the label becomes `human:decided`. With `--adr <path>` added to the command in Claude Code, the ADR also becomes **accepted** in that step. After the plain command or a board decision it stays proposed until the orchestrator marks it accepted.
+- **Who accepts:** among the agents, only the orchestrator marks an ADR accepted, and only when the human's decision is recorded on the issue or its native parent: the record posted by `/relentless:decide` or by the board, which names `decider.name` and the option, plus the `human:decided` label. A plain comment, a chat message, or the label alone is not enough. The orchestrator copies the option the human chose, or the decision the human wrote, without choosing, reinterpreting, or adding to it. If `--adr` already accepted the ADR, it only completes the log and the index. Implementer, planner, reviewer, qa, and documenter never change an ADR's status.
 - Helper: `new-adr.sh` (always proposed).
 - Reviewer: PRs touching a decided area **must** reference the ADR path.
 
@@ -176,7 +177,7 @@ Project scripts must not swallow errors with bare `|| true` / redirected-away st
 ## Protect hooks
 - There is no Stop hook. Before report back, the implementer brief requires passing tests and no uncommitted work (commit a checkpoint; do not stash). When `layers.qa` is on, QA checks what slips through.
 - `pretool-protect-worktree-write.sh`: implementer writes stay inside the worktree when `layers.worktrees` is on. Commits and pushes on main are the repo's branch protection and, when `layers.githooks` is on, `.relentless/githooks`.
-- `pretool-gh-workflow.sh`: an agent role cannot record a human decision or mark an ADR accepted. `new-adr.sh --status accepted` stays blocked.
+- `pretool-gh-workflow.sh`: an agent role cannot record a human decision or run the scripts that accept an ADR. `new-adr.sh --status accepted` stays blocked. The orchestrator marks an ADR accepted by editing the file, after the recorded decision (see [Decision records](#decision-records-pr4--first-class)).
 - Run `bash tests/hooks/test-hooks.sh`, `tests/hooks/test-decide-guard.sh`, and `tests/hooks/test-githooks.sh`.
 
 ## Out of scope / deferred

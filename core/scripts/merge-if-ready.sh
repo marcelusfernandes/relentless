@@ -241,7 +241,7 @@ EOF
   echo "blocked: ADR accepted without a verified decision-request" >&2
   echo "ADRs: $*" >&2
   echo "Issues checked: ${CHECKED_ISSUES[*]}" >&2
-  echo "Agents must not accept ADRs. The human records the decision with /relentless:decide <issue> <option> in Claude or in the Relentless board. A comment on the issue records nothing." >&2
+  echo "The orchestrator marks an ADR accepted only after the human's decision is recorded on the issue or its parent; no other agent does. The human records the decision with /relentless:decide <issue> <option> in Claude or in the Relentless board. A comment on the issue records nothing." >&2
   if [[ "$DRY" -eq 0 ]]; then
     gh pr comment "$PR" --repo "$REPO" --body "$body"
   fi

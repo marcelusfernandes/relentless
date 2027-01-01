@@ -9,7 +9,7 @@ The human types `/relentless:decide <issue> <option>` (or `/decide <issue> <opti
 
 A comment on the issue can add context, but by itself it records nothing and changes no label. Agents post with the same GitHub account as the human, so a comment alone does not prove who decided.
 
-The plain command and the board record the decision but leave a proposed ADR as **proposed**. `/relentless:decide <issue> <option> --adr <path>` in Claude also accepts that ADR.
+`/relentless:decide <issue> <option> --adr <path>` in Claude also accepts that ADR. After the plain command or a board decision, a proposed ADR stays **proposed** until the orchestrator marks it accepted from the recorded decision.
 
 ## Who does it
 
@@ -23,5 +23,5 @@ The plain command and the board record the decision but leave a proposed ADR as 
 
 ## Do not
 - Record the answer from an agent role
-- Mark an ADR accepted
+- Mark an ADR accepted, unless you are the orchestrator and the human's decision is already recorded on the issue or its native parent: the record posted by this command or by the board, plus the `human:decided` label. Copy what the human decided; do not choose, reinterpret, or add to it
 - Pass `--status accepted` to `new-adr.sh` (ADRs are created **proposed**)

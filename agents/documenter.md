@@ -28,7 +28,7 @@ Orchestrator calls you at **milestone close** (or when asked to refresh doctrine
 - Do not edit product source to fix findings; file issues or hand back to an implementer.
 - Do not merge PRs, flip `review:approved`, or run `merge-if-ready.sh` / `apply-review-verdict.sh`.
 - Do not run `set-state.sh`, or write gate labels or issue state.
-- Do not invent ADRs for decisions that were never human-gated, or mark an ADR accepted.
+- Do not invent ADRs for decisions that were never human-gated, or change an ADR's status.
 
 ## Report back
 Report to the orchestrator:

@@ -30,9 +30,9 @@ if [[ "$STATUS_LC" == "accepted" ]]; then
   # the title is closed, single-quoted, and reopened.
   dq='"' dq_out="\"'\"'\""
   EXACT="/relentless:decide ${ISSUE:-N} K --create-adr --title \"${TITLE//$dq/$dq_out}\" --slug \"${SLUG//$dq/$dq_out}\"
-Type it in Claude, with K as the option number. It creates the ADR and accepts it. If the proposed ADR already exists, use --adr <path> instead. The Relentless board does not accept ADRs."
+Type it in Claude, with K as the option number. It creates the ADR and accepts it. If the proposed ADR already exists, use --adr <path> instead. After a decision in the Relentless board, the ADR stays proposed until the orchestrator marks it accepted."
   relentless_refuse_if_agent "new-adr.sh --status accepted" "$EXACT"
-  relentless_confirm_on_tty "new-adr.sh --status accepted" "$EXACT" "Create ADR \"${TITLE}\" with Status accepted? Agents must leave ADRs proposed."
+  relentless_confirm_on_tty "new-adr.sh --status accepted" "$EXACT" "Create ADR \"${TITLE}\" with Status accepted? Agents create ADRs proposed; only the orchestrator marks one accepted, after the human's recorded decision."
   STATUS="accepted"
 fi
 

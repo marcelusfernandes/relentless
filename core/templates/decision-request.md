@@ -54,7 +54,7 @@ Agents do not record the answer. They post with the same GitHub account as you, 
 
 Rules:
 - Keep **To answer** first, and replace `<issue number>` with the number of this issue.
-- When the request has a proposed ADR, add `--adr <path>` to the **To answer** command (for example `/relentless:decide 12 1 --adr docs/decisions/adr/0004-example.md`), so the ADR is accepted in the same step. Say there that the file must exist in the checkout where the command is typed, and that the board leaves the ADR proposed.
+- When the request has a proposed ADR, add `--adr <path>` to the **To answer** command (for example `/relentless:decide 12 1 --adr docs/decisions/adr/0004-example.md`), so the ADR is accepted in the same step. Say there that the file must exist in the checkout where the command is typed, and that after a board decision the ADR stays proposed until the orchestrator marks it accepted.
 - Always number options starting at 1.
 - Every option MUST have short pros and cons, what changes, what it affects (code, milestones, other ADRs), the risks, and the cost of reverting.
 - Always include an explicit recommendation with reasoning.
