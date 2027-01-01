@@ -144,7 +144,7 @@ Prefer skill **`setup`** / `/relentless:setup`. Commands, upgrade, plugin instal
 - When `layers.decisions` is on, read `docs/decisions/` before planning or implementing. A fresh bootstrap leaves that layer off.
 - **ADR** (`docs/decisions/adr/NNNN-<slug>.md`): architecture / public contract / durable product rule. **Human gate required.** Silence ≠ approval.
 - **Note** (`docs/decisions/notes/YYYY-MM-DD-<slug>.md`): measured intentional behavior; no human gate.
-- Flow: proposed ADR → the orchestrator asks on the issue → the human answers and the label becomes `human:decided` → Status **accepted**. Agents never write that acceptance.
+- Flow: proposed ADR → the orchestrator asks on the issue → the human answers as described in [Human decisions](#human-decisions) and the label becomes `human:decided` → Status **accepted**. Agents never write that acceptance.
 - Helper: `new-adr.sh` (always proposed).
 - Reviewer: PRs touching a decided area **must** reference the ADR path.
 

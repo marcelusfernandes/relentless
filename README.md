@@ -247,7 +247,7 @@ For both harnesses, check that `RELENTLESS_ROOT` points to the updated install. 
 ### 6. Troubleshooting
 
 - **An open issue shows `state:done`** — check the outcome and linked work before closing it. Keep unfinished work open. For a verified result that needs no further PR, use the [completion and reconciliation guide](docs/harness-profiles.md#checking-a-historical-issue).
-- **The agent will not record a human answer** — expected. The human answers on the issue (Codex has no TTY).
+- **The agent will not record a human answer** — expected. The human types `/relentless:decide <issue> <option>` in Claude Code or confirms on the local board (Codex has no TTY). A plain comment on the issue leaves `human:pending` in place.
 - **CI fails with “unknown stack” / no test** — when `layers.ci` is on and no test command is detected, bootstrap writes a fail-closed `relentless-ci.yml`. Edit that workflow to run real checks. Bootstrap does not generate it from `.relentless/config.json` and skips the file once it exists.
 - **Stale Codex scripts** — cache is per version; `ls ~/.codex/plugins/cache/relentless/relentless/` and update `RELENTLESS_ROOT`.
 - **Missing `workflow` scope** — `gh auth refresh -s workflow`, then `bootstrap.sh --check-scopes`.
