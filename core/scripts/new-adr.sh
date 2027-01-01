@@ -26,7 +26,7 @@ STATUS_LC="$(printf '%s' "$STATUS" | tr '[:upper:]' '[:lower:]')"
 if [[ "$STATUS_LC" == "accepted" ]]; then
   # shellcheck source=lib/human-decision.sh
   source "${SCRIPT_DIR}/lib/human-decision.sh"
-  EXACT="Record the human answer on issue ${ISSUE:-N}, option K, for docs/decisions/adr/NNNN-$(printf '%q' "$SLUG").md"
+  EXACT="Type /relentless:decide ${ISSUE:-N} K in Claude, or confirm option K in the Relentless board, for docs/decisions/adr/NNNN-$(printf '%q' "$SLUG").md"
   relentless_refuse_if_agent "new-adr.sh --status accepted" "$EXACT"
   relentless_confirm_on_tty "new-adr.sh --status accepted" "$EXACT" "Create ADR \"${TITLE}\" with Status accepted? Agents must leave ADRs proposed."
   STATUS="accepted"
