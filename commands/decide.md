@@ -1,6 +1,6 @@
 ---
 description: The human types this command in Claude to record the chosen option for an issue. Agents do not record it.
-argument-hint: "<issue-number> <option-number>"
+argument-hint: "<issue-number> <option-number> [--adr <path>]"
 ---
 
 # Human records the decision
@@ -8,6 +8,8 @@ argument-hint: "<issue-number> <option-number>"
 The human types `/relentless:decide <issue> <option>` (or `/decide <issue> <option>`) in Claude, for example `/relentless:decide 12 1`, or confirms the decision in the Relentless board. Either one posts the decision on the issue, and the label becomes `human:decided`. Agents do not record that answer and do not add the label.
 
 A comment on the issue can add context, but by itself it records nothing and changes no label. Agents post with the same GitHub account as the human, so a comment alone does not prove who decided.
+
+The plain command and the board record the decision but leave a proposed ADR as **proposed**. `/relentless:decide <issue> <option> --adr <path>` in Claude also accepts that ADR.
 
 ## Who does it
 
