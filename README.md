@@ -81,7 +81,7 @@ ls ~/.codex/plugins/cache/relentless/relentless/
 export RELENTLESS_ROOT=~/.codex/plugins/cache/relentless/relentless/<version>   # use the version you installed
 ```
 
-Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and, when `layers.worktrees` or `layers.review` is on, seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
+Codex (0.165) does not run plugin-bundled hooks. Bootstrap creates the `reviewer`, `qa`, and `documenter` briefs in `.codex/agents/*.toml` only while the matching layer is on (`layers.review`, `layers.qa`, `layers.docs`), and refreshes an existing brief that still has the `relentless:owned` marker. It does not create the orchestrator, implementer, or planner briefs. When `layers.worktrees` or `layers.review` is on, it seeds `.codex/hooks.json`. One-time setup in the Codex TUI, after bootstrap and before the first run: trust the repo folder (Codex loads the project's `.codex/agents/` and hooks only for a trusted project) and, when hooks were seeded, approve each hook once via `/hooks`. `codex exec` sessions started with `--dangerously-bypass-hook-trust` run the hooks regardless of trust. Worktrees need no separate trust.
 
 Keep `RELENTLESS_ROOT` in your shell profile if you run scripts outside the agent.
 
@@ -155,8 +155,8 @@ Optional layers run only when that switch is true. Each layer's text is `agents/
 
 You step in for **human gates**. The orchestrator posts the question on the issue (`human:pending` and `state:blocked`) and moves on. It does not end the turn with that question only in chat.
 
-- **Claude:** the human can type the option in the session (UserPromptSubmit hook records it).
-- **Codex:** the human answers on the issue, outside the agent session.
+- **Claude:** the human types `/relentless:decide <issue> <option>` in the session (UserPromptSubmit hook records it), or confirms on the local board. The option number alone is not recorded.
+- **Codex:** the human confirms on the local board, outside the agent session. A plain comment on the issue leaves `human:pending` in place.
 
 Headless Claude (`claude -p`): set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` so print mode does not kill long background waits — details in [`docs/harness-profiles.md`](docs/harness-profiles.md).
 
@@ -247,8 +247,8 @@ For both harnesses, check that `RELENTLESS_ROOT` points to the updated install. 
 ### 6. Troubleshooting
 
 - **An open issue shows `state:done`** — check the outcome and linked work before closing it. Keep unfinished work open. For a verified result that needs no further PR, use the [completion and reconciliation guide](docs/harness-profiles.md#checking-a-historical-issue).
-- **The agent will not record a human answer** — expected. The human answers on the issue (Codex has no TTY).
-- **CI fails with “unknown stack” / no test** — when `layers.ci` is on and no test command is detected, bootstrap writes a fail-closed `relentless-ci.yml`. Configure real checks in `.relentless/config.json`.
+- **The agent will not record a human answer** — expected. The human types `/relentless:decide <issue> <option>` in Claude Code or confirms on the local board (Codex has no TTY). A plain comment on the issue leaves `human:pending` in place.
+- **CI fails with “unknown stack” / no test** — when `layers.ci` is on and no test command is detected, bootstrap writes a fail-closed `relentless-ci.yml`. Edit that workflow to run real checks. Bootstrap does not generate it from `.relentless/config.json` and skips the file once it exists.
 - **Stale Codex scripts** — cache is per version; `ls ~/.codex/plugins/cache/relentless/relentless/` and update `RELENTLESS_ROOT`.
 - **Missing `workflow` scope** — `gh auth refresh -s workflow`, then `bootstrap.sh --check-scopes`.
 - **Headless Claude stops mid-wave** — set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` (see harness profiles).
@@ -277,8 +277,8 @@ Setup then commits seeds on `chore/relentless-setup` and opens a PR (empty repos
 Agents use the same GitHub account as the decider, so they must not record decisions themselves.
 
 - New ADRs stay **proposed** until the human decides. The orchestrator posts the options and recommendation and marks the issue `human:pending` and `state:blocked`. Only the human or the hook relaying the human’s answer records the decision.
-- **Claude:** the human's typed answer can be recorded by the UserPromptSubmit hook.
-- **Codex:** commands have no TTY, even in the interactive TUI. The human answers on the issue, outside the agent session.
+- **Claude:** the UserPromptSubmit hook records the decision when the human types `/relentless:decide <issue> <option>`. Other typed answers are not recorded.
+- **Codex:** commands have no TTY, even in the interactive TUI. The human confirms on the local board, outside the agent session.
 - If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat.
 - If an issue is `human:pending`, the orchestrator has already posted the options. Move on to another ready issue. Do not retry.
 
@@ -310,7 +310,7 @@ bash tests/hooks/test-githooks.sh
 python3 tests/agents/test-codex-agent-briefs.py
 ```
 
-CI runs the same scripts (`.github/workflows/ci.yml`). Codex (0.165) does not run plugin-bundled hooks. Bootstrap copies the briefs to `.codex/agents/*.toml` and seeds `.codex/hooks.json` only when `layers.worktrees` or `layers.review` is on. Before the first run, trust the repo folder, and when hooks were seeded approve each hook once via `/hooks` (see [Install the plugin](#2-install-the-plugin)). The Python check fails if a TOML drops a normative rule from its brief.
+CI runs the same scripts (`.github/workflows/ci.yml`). Codex (0.165) does not run plugin-bundled hooks. Bootstrap creates the `reviewer`, `qa`, and `documenter` briefs in `.codex/agents/*.toml` only while the matching layer is on (`layers.review`, `layers.qa`, `layers.docs`), and refreshes an existing brief that still has the `relentless:owned` marker. It does not create the orchestrator, implementer, or planner briefs. When `layers.worktrees` or `layers.review` is on, it seeds `.codex/hooks.json`. Before the first run, trust the repo folder, and when hooks were seeded approve each hook once via `/hooks` (see [Install the plugin](#2-install-the-plugin)). The Python check fails if a TOML drops a normative rule from its brief.
 
 ## After setup
 

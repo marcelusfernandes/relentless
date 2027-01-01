@@ -19,7 +19,7 @@ Two layers:
 ## Lifecycle (durable human decisions)
 1. Agent drafts `decision-request` (numbered options with pros/cons) and may pre-create `docs/decisions/adr/NNNN-<slug>.md` with **Status: proposed**.
 2. The orchestrator asks on the issue → `human:pending` + `state:blocked`.
-3. The human picks an option on the issue, outside the agent session. Agents do not record it.
+3. The human types `/relentless:decide <issue> <option>` in Claude Code or confirms on the local board. A plain comment on the issue does not change the label. Agents do not record the answer.
 4. The ADR **Status** becomes **accepted**, the issue comment links the ADR, and the label becomes `human:decided`. `## Decision` shows only the current decision; history lives in the log.
 5. Implementer/planner **read ADRs** before touching a decided area. Reviewer **requires** PRs that touch a decided area to reference the ADR path in the PR body or commits.
 
