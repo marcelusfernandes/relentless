@@ -82,8 +82,8 @@ Flow:
 
 1. Agent drafts comment from **`core/templates/decision-request.md`** (question, context, numbered options with pros/cons, recommendation).
 2. The orchestrator posts it, adds `human:pending` + `state:blocked`, and assigns `decider.github`.
-3. Human replies with an option number.
-4. The human's answer posts the ☺️ marker, flips `human:pending` → `human:decided`, clears blocked, sets `state:todo`, and reassigns the worker.
+3. Human types `/relentless:decide <issue> <option>` in Claude Code or confirms on the local board.
+4. That decision posts the ☺️ marker, flips `human:pending` → `human:decided`, clears blocked, sets `state:todo`, and (with the command) assigns the configured default worker.
 
 Doctrine (`AGENTS.md`) and skill `human-gate` both require the template.
 
@@ -125,9 +125,9 @@ Consumer projects keep `.relentless/config.json` (not committed to the plugin as
 `core/scripts/bootstrap.sh --repo OWNER/NAME [--config PATH] [--apply]`
 
 - Default **dry-run**
-- Creates/updates labels from `core/labels/labels.json`
+- Creates missing labels (never edits an existing one) from `core/labels/labels.json`
 - Validates config lightly
-- Rulesets: only if `rulesets.apply`, fail soft
+- Rulesets: only with `--branch-protection`, fail soft
 
 ---
 

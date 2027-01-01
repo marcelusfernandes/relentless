@@ -24,7 +24,7 @@ Prefer shared `core/` over duplicating logic per runtime. See `docs/harness-prof
 - **Type** (exactly one per issue): `bug` | `enhancement` | `documentation` | `investigation` | `epic` (parents only)
 - `severity:critical|high|medium` — review findings only; do not set on create
 - `orphan:ok` — explicit exception to epic sub-issue linkage in a milestone
-- GitHub defaults kept/recreated: `question`, `duplicate`, `wontfix`, `good first issue`, `help wanted`, `invalid`
+- GitHub defaults (bootstrap neither creates nor removes them): `question`, `duplicate`, `wontfix`, `good first issue`, `help wanted`, `invalid`
 
 There are **no** `complexity:*` labels. Work too big for one session/PR → epic with native sub-issues (judgment).
 
@@ -44,7 +44,7 @@ Skill: `decompose-epic`. Investigation probes use the Investigation template —
 ## Assignees
 - Worker while `state:in-progress`
 - Decider (`decider.github` in `.relentless/config.json`) while `human:pending`
-- Reviewer **role** is required in v1 as an isolated agent; automatic GitHub reviewer *assignment* remains **v1.1**
+- Reviewer **role** runs as an isolated agent when `layers.review` is on; automatic GitHub reviewer *assignment* remains **v1.1**
 
 ## Authorship markers
 Every workflow comment:
@@ -54,7 +54,7 @@ Every workflow comment:
 ## Human decisions
 When moving an issue to `human:pending`, the orchestrator comments with the question, the options, and a recommendation (`core/templates/decision-request.md`, skill `human-gate`), then moves on. If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, that ask is a GitHub decision (`human:pending` plus `state:blocked`), not a question left only in chat. Workers report what needs deciding. They never add `human:pending` or `human:decided`.
 
-The human answers on the issue and the label becomes `human:decided`. Agents do not record that answer. ADRs are created **proposed**. Outside the orchestrator's list of human waits, do not pause for a human.
+The human answers with `/relentless:decide <issue> <option>` in Claude Code or on the local board, and the label becomes `human:decided`. A plain comment on the issue does not change the label. Agents do not record that answer. ADRs are created **proposed**. Outside the orchestrator's list of human waits, do not pause for a human.
 
 Local board comments marked `<!-- relentless:discussion -->` give context only. They leave requests open and never replace a decision. Only the human submits comments or confirms decisions through the board.
 
