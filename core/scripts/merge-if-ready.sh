@@ -241,7 +241,7 @@ EOF
   echo "blocked: ADR accepted without a verified decision-request" >&2
   echo "ADRs: $*" >&2
   echo "Issues checked: ${CHECKED_ISSUES[*]}" >&2
-  echo "Agents must not accept ADRs. The human records the answer on the issue, outside the agent session." >&2
+  echo "Agents must not accept ADRs. The human records the decision with /relentless:decide <issue> <option> in Claude or in the Relentless board. A comment on the issue records nothing." >&2
   if [[ "$DRY" -eq 0 ]]; then
     gh pr comment "$PR" --repo "$REPO" --body "$body"
   fi
@@ -463,6 +463,8 @@ escalate_branch_stuck() {
 <!-- relentless:author=agent -->
 <!-- relentless:decision-request -->
 
+**To answer:** type \`/relentless:decide ${ISSUE} <option number>\` in Claude Code, in this repository, or confirm your decision in the Relentless board. A comment here can add context, but it does not record your decision.
+
 ## Question
 ${name}: PR #${PR} is still behind or conflicting after ${BRANCH_UPDATE_LIMIT} attempts to merge \`${BASE_REF}\` into \`${HEAD_REF}\`. How should we proceed?
 
@@ -499,9 +501,6 @@ Each attempt merged the base branch into the pull request branch. After ${BRANCH
 
 ## Recommendation
 **Option 1** — finish by merging \`${BASE_REF}\` into \`${HEAD_REF}\` and committing the resolution. Do not rebase and do not force-push. Decider: ${name}.
-
----
-Reply with the option number (e.g. \`1\`). The human records it on the issue, outside the agent session.
 EOF
   gh issue comment "$ISSUE" --repo "$REPO" --body-file "$f"
   gh issue edit "$ISSUE" --repo "$REPO" --add-label "human:pending" || true  # intentional fail-soft

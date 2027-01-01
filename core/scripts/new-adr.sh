@@ -26,7 +26,11 @@ STATUS_LC="$(printf '%s' "$STATUS" | tr '[:upper:]' '[:lower:]')"
 if [[ "$STATUS_LC" == "accepted" ]]; then
   # shellcheck source=lib/human-decision.sh
   source "${SCRIPT_DIR}/lib/human-decision.sh"
-  EXACT="Record the human answer on issue ${ISSUE:-N}, option K, for docs/decisions/adr/NNNN-$(printf '%q' "$SLUG").md"
+  # The prompt hook reads quotes but not backslash escapes. A double quote in
+  # the title is closed, single-quoted, and reopened.
+  dq='"' dq_out="\"'\"'\""
+  EXACT="/relentless:decide ${ISSUE:-N} K --create-adr --title \"${TITLE//$dq/$dq_out}\" --slug \"${SLUG//$dq/$dq_out}\"
+Type it in Claude, with K as the option number. It creates the ADR and accepts it. If the proposed ADR already exists, use --adr <path> instead. The Relentless board does not accept ADRs."
   relentless_refuse_if_agent "new-adr.sh --status accepted" "$EXACT"
   relentless_confirm_on_tty "new-adr.sh --status accepted" "$EXACT" "Create ADR \"${TITLE}\" with Status accepted? Agents must leave ADRs proposed."
   STATUS="accepted"
