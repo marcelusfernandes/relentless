@@ -276,7 +276,7 @@ Setup then commits seeds on `chore/relentless-setup` and opens a PR (empty repos
 
 Agents use the same GitHub account as the decider, so they must not record decisions themselves.
 
-- New ADRs stay **proposed** until the human accepts them. `/relentless:decide <issue> <option> --adr <path>` in Claude Code records the decision and accepts the ADR. The plain command and the local board record the decision but leave the ADR proposed. The orchestrator posts the options and recommendation and marks the issue `human:pending` and `state:blocked`. Only the human or the hook relaying the human’s answer records the decision.
+- New ADRs stay **proposed** until the human decides. The orchestrator posts the options and recommendation and marks the issue `human:pending` and `state:blocked`. Only the human or the hook relaying the human’s answer records the decision.
 - **Claude:** the UserPromptSubmit hook records the decision when the human types `/relentless:decide <issue> <option>`. Other typed answers are not recorded.
 - **Codex:** commands have no TTY, even in the interactive TUI. The human confirms on the local board, outside the agent session.
 - If anything stops the orchestrator, including a rule in the repo's own docs and before any issue exists, it asks on GitHub (`human:pending` plus `state:blocked`) and does not end the turn with the question only in chat.

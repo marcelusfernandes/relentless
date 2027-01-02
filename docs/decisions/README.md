@@ -20,7 +20,7 @@ Two layers:
 1. Agent drafts `decision-request` (numbered options with pros/cons) and may pre-create `docs/decisions/adr/NNNN-<slug>.md` with **Status: proposed**.
 2. The orchestrator asks on the issue → `human:pending` + `state:blocked`.
 3. The human types `/relentless:decide <issue> <option>` in Claude Code or confirms on the local board. A plain comment on the issue does not change the label. Agents do not record the answer.
-4. The label becomes `human:decided`. With `--adr <path>` added to the command in Claude, the ADR **Status** also becomes **accepted** and the issue comment links the ADR. The plain command and the board leave the ADR **proposed**. `## Decision` shows only the current decision; history lives in the log.
+4. The ADR **Status** becomes **accepted**, the issue comment links the ADR, and the label becomes `human:decided`. `## Decision` shows only the current decision; history lives in the log.
 5. Implementer/planner **read ADRs** before touching a decided area. Reviewer **requires** PRs that touch a decided area to reference the ADR path in the PR body or commits.
 
 ## Index
