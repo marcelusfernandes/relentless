@@ -19,4 +19,4 @@ or
 
 The `decider` name comes from `.relentless/config.json` (`decider.name`), **not** from the GitHub account that posts the comment (accounts may be shared).
 
-When the human decides with `/relentless:decide` in Claude or in the Relentless board, that tool posts the ☺️ comment with `author=human` and `decider.name`, even though the GitHub account is shared. Any other comment on the issue records no decision. Agents do not compose the ☺️ comment themselves.
+The human's answer, or the Claude UserPromptSubmit hook, posts the ☺️ comment with `author=human` and `decider.name`, even though the GitHub account is shared. Agents do not compose that comment themselves.
